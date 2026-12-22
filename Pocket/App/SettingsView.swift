@@ -20,14 +20,14 @@ struct SettingsView: View {
             Section("Music") {
                 Toggle(isOn: $settings.liveWaveform) {
                     Text("Live waveform")
-                    Text("macOS asks for audio recording permission the first time. Nothing is recorded.")
+                    Text("macOS asks for audio recording permission the first time it listens to music that is playing. Nothing is recorded.")
                 }
                 ErrorNote(message: services.nowPlaying.errorMessage)
                 ErrorNote(message: services.audio.errorMessage)
             }
 
             Section("Agents") {
-                Text("Install adds one entry to that tool's own settings file, after making a backup. Remove takes it out again.")
+                Text("Install adds Pocket's hooks to that tool, backing up any settings file it changes, which may be re-indented. Remove takes the hooks out.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 ForEach(AgentKind.allCases) { kind in

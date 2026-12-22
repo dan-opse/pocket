@@ -1,12 +1,13 @@
 #!/bin/bash
+# Adapted from Isle (MIT, (c) 2026 Matthew Hamilton). See Vendor/isle-LICENSE.txt
 #
 # Builds MediaRemoteAdapter.framework from upstream source into Vendor/,
 # alongside the Perl script that drives it. An Xcode build phase copies both
 # into the app bundle's Resources/.
 #
-# Vendor/ rather than somewhere under Isle/ on purpose: Isle/ is a
+# Vendor/ rather than somewhere under Pocket/ on purpose: Pocket/ is a
 # file-system synchronized group, and Xcode auto-links any .framework it
-# finds in one. Isle must not link this framework — it only passes the path
+# finds in one. Pocket must not link this framework — it only passes the path
 # to /usr/bin/perl — and a stray link makes the app fail to launch with a
 # dyld error.
 #
@@ -18,7 +19,7 @@
 # entitlement, then streaming the results back out as JSON lines.
 #
 # Upstream: https://github.com/ungive/mediaremote-adapter (BSD-3-Clause)
-# Isle only ever invokes it out-of-process by path, so the framework is
+# Pocket only ever invokes it out-of-process by path, so the framework is
 # NOT linked into the app — it ships as a plain resource.
 #
 # Usage: ./scripts/build-mediaremote-adapter.sh

@@ -14,6 +14,8 @@ final class NowPlayingService {
     private var listening: Task<Void, Never>?
     /// The last track exactly as the player sent it, without our own guesses.
     private var reported: Track?
+    /// Takes back a button press's guess if the player never confirms it.
+    private var undo: Task<Void, Never>?
 
     init(track: Track? = nil) { self.track = track }
 
@@ -73,6 +75,8 @@ final class NowPlayingService {
             new?.elapsed = shown.elapsed
             new?.measuredAt = shown.measuredAt
             new?.isPlaying = shown.isPlaying
+        } else {
+            undo?.cancel()
         }
         reported = update.track
         track = new
@@ -90,6 +94,13 @@ final class NowPlayingService {
         change(&new, now)
         new.measuredAt = now
         track = new
+
+        // Some players ignore a button. Go back to what they last said.
+        undo?.cancel()
+        undo = Task {
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { track = reported }
+        }
     }
 
     /// Reads from the adapter until stopped, restarting it if it exits.
@@ -125,6 +136,7 @@ final class NowPlayingService {
     }
 
     private func clear() {
+        undo?.cancel()
         track = nil
         reported = nil
         artwork = nil

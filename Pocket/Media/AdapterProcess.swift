@@ -33,7 +33,7 @@ final class AdapterProcess {
     /// waits for the lifeline to close, then turns itself into the adapter (same pid).
     private static let watchdog = """
         exec 3<&0
-        (read -r _ <&3; kill $$) >/dev/null 2>&1 &
+        (read -r _ <&3; kill -9 $$) >/dev/null 2>&1 &
         exec "$@" 3<&-
         """
 
@@ -42,7 +42,7 @@ final class AdapterProcess {
         let pipe = Pipe()
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments = ["-c", Self.watchdog, "pocket-adapter", "/usr/bin/perl"]
-            + Self.arguments(["stream", "--debounce=100"])
+            + Self.arguments(["stream", "--micros", "--debounce=100"])
         process.standardInput = lifeline
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
@@ -56,6 +56,7 @@ final class AdapterProcess {
             let chunk = handle.availableData
             if chunk.isEmpty {
                 handle.readabilityHandler = nil
+                try? handle.close()
                 continuation.finish()
             } else {
                 continuation.yield(chunk)
@@ -64,7 +65,8 @@ final class AdapterProcess {
     }
 
     func stop() {
-        process.terminate()
+        // Forced, because the adapter ignores a polite stop that arrives while it is starting up.
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
         try? lifeline.fileHandleForWriting.close()
     }
 

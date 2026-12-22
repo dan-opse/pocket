@@ -15,6 +15,8 @@ nonisolated struct Track: Equatable {
     /// The player only reports this now and then, so `position(at:)` works out the rest.
     var elapsed: TimeInterval
     var measuredAt: Date
+    /// Seconds of song per second of clock: 2 for a podcast at double speed.
+    var playbackRate: Double = 1
 
     var isShuffled = false
     var repeatMode: RepeatMode = .off
@@ -22,7 +24,7 @@ nonisolated struct Track: Equatable {
     var appPID: pid_t?
 
     func position(at now: Date) -> TimeInterval {
-        let extra = isPlaying ? now.timeIntervalSince(measuredAt) : 0
+        let extra = isPlaying ? now.timeIntervalSince(measuredAt) * playbackRate : 0
         return min(max(elapsed + extra, 0), max(duration, 0))
     }
 
@@ -51,6 +53,9 @@ actor NowPlayingDecoder {
     private var splitter = LineSplitter()
     /// Everything known right now, under the adapter's own key names.
     private var state: [String: Any] = [:]
+    /// Our own position, used after a pause or speed change that came without one.
+    /// Kept apart from `state`, so the player's next report simply replaces it.
+    private var estimate: (elapsed: TimeInterval, measuredAt: Date)?
 
     func read(_ chunk: Data) -> [NowPlayingUpdate] {
         splitter.add(chunk).compactMap(decode)
@@ -71,17 +76,20 @@ actor NowPlayingDecoder {
 
     /// A full message replaces everything. A diff only lists changes, and null removes a key.
     private func merge(_ payload: [String: Any], isDiff: Bool) {
-        if !isDiff {
-            state = [:]
-        } else if let playing = payload["playing"] as? Bool, payload["elapsedTime"] == nil,
-                  let track = makeTrack(), track.isPlaying != playing {
-            // Paused or resumed without a new position: restart the clock from here,
-            // or the song would appear to jump.
-            state["elapsedTime"] = track.position(at: .now)
-            state["timestamp"] = Date.now.ISO8601Format()
-        }
+        let before = makeTrack()
+        if !isDiff { state = [:] }
         for (key, value) in payload {
             state[key] = value is NSNull ? nil : value
+        }
+
+        let positionKeys = ["title", "elapsedTimeMicros", "timestampEpochMicros"]
+        if !isDiff || positionKeys.contains(where: { payload[$0] != nil }) {
+            estimate = nil
+        } else if let before, let after = makeTrack(),
+                  before.isPlaying != after.isPlaying || before.playbackRate != after.playbackRate {
+            // Count on from where we were, or the song would appear to jump.
+            let now = Date.now
+            estimate = (before.position(at: now), now)
         }
     }
 
@@ -89,14 +97,20 @@ actor NowPlayingDecoder {
         // The parent is the app the user knows (Safari, not its hidden web process).
         let app = state["parentApplicationBundleIdentifier"] ?? state["bundleIdentifier"]
         guard let title = state["title"] as? String, let appID = app as? String else { return nil }
+        // Paused players report a speed of 0, which is not the speed they will resume at.
+        let rate = state["playbackRate"] as? Double ?? 1
+        // Some streams claim an absurd length, too big for the progress bar to display.
+        let length = seconds("durationMicros") ?? 0
+        let measured = seconds("timestampEpochMicros").map(Date.init(timeIntervalSince1970:))
         return Track(
             title: title,
             artist: state["artist"] as? String ?? "",
             album: state["album"] as? String ?? "",
-            duration: state["duration"] as? Double ?? 0,
+            duration: length < 7 * 24 * 3600 ? length : 0,
             isPlaying: state["playing"] as? Bool ?? false,
-            elapsed: state["elapsedTime"] as? Double ?? 0,
-            measuredAt: Self.date(state["timestamp"] as? String) ?? .now,
+            elapsed: estimate?.elapsed ?? seconds("elapsedTimeMicros") ?? 0,
+            measuredAt: estimate?.measuredAt ?? measured ?? .now,
+            playbackRate: rate > 0 ? rate : 1,
             isShuffled: (state["shuffleMode"] as? Int ?? 1) != 1,
             repeatMode: (state["repeatMode"] as? Int).flatMap(Track.RepeatMode.init) ?? .off,
             appBundleID: appID,
@@ -115,10 +129,8 @@ actor NowPlayingDecoder {
         return .init(image: image, colors: ArtworkColors.colors(from: bitmap))
     }
 
-    /// The adapter writes timestamps with or without fractions of a second.
-    private static func date(_ text: String?) -> Date? {
-        guard let text else { return nil }
-        return (try? Date(text, strategy: .iso8601))
-            ?? (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+    /// Reads one of the adapter's microsecond values, in seconds.
+    private func seconds(_ key: String) -> TimeInterval? {
+        (state[key] as? NSNumber).map { $0.doubleValue / 1_000_000 }
     }
 }

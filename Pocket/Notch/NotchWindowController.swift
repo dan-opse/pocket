@@ -10,6 +10,7 @@ final class NotchWindowController {
     private var window: NotchWindow?
     private var tasks: [Task<Void, Never>] = []
     private var screenObserver: (any NSObjectProtocol)?
+    private var pointerWasNear = false
 
     /// How far the pointer may stray from the open notch before it closes.
     /// About one row, so dismissing the last agent does not close it under your pointer.
@@ -90,11 +91,16 @@ final class NotchWindowController {
     private func updatePointer() {
         // A held button means a drag, such as the progress bar. Wait for it to end.
         guard let model, let window, NSEvent.pressedMouseButtons == 0 else { return }
+        let point = NSEvent.mouseLocation
+        // This runs on every mouse move, so do nothing more while the pointer stays far from the notch.
+        let isNear = window.frame.insetBy(dx: -Self.hoverMargin, dy: -Self.hoverMargin).contains(point)
+        guard isNear || pointerWasNear else { return }
+        pointerWasNear = isNear
+
         var shape = model.geometry.frame(for: model.layout)
         // At the very top of the screen the pointer sits just above the frame.
         shape.size.height += 2
 
-        let point = NSEvent.mouseLocation
         let hoverArea = model.isOpen ? shape.insetBy(dx: -Self.hoverMargin, dy: -Self.hoverMargin) : shape
         model.pointerChanged(isInside: hoverArea.contains(point))
         // The window is bigger than the notch. This is what lets clicks beside it reach the app below.

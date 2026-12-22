@@ -2,12 +2,78 @@ import Foundation
 
 enum HookStatus: Equatable { case agentMissing, notInstalled, installed, unsupported, error(String) }
 
-/// Adds and removes Pocket's hook in each agent's own settings. STUB: replaced by the agents worker.
+/// Adds and removes Pocket's hook in each agent's own settings.
+/// Nothing here runs by itself: only the buttons in Settings call install and remove.
 struct HookInstaller {
     /// Tests pass a temporary folder here.
     var home = FileManager.default.homeDirectoryForCurrentUser
+    /// Where the two files to install come from. Tests pass the source folder.
+    var resources = Bundle.main.resourceURL
 
-    func status(of kind: AgentKind) -> HookStatus { .notInstalled }
-    func install(_ kind: AgentKind) throws {}
-    func remove(_ kind: AgentKind) throws {}
+    private var script: URL { home.appending(path: ".pocket/bin/pocket-hook.sh") }
+    private var openCodePlugin: URL { home.appending(path: ".config/opencode/plugins/pocket-opencode.js") }
+
+    func status(of kind: AgentKind) -> HookStatus {
+        guard exists(settingsFolder(of: kind)) else { return .agentMissing }
+        do {
+            return try isHooked(kind) && exists(script) ? .installed : .notInstalled
+        } catch {
+            return .error(error.localizedDescription)
+        }
+    }
+
+    func install(_ kind: AgentKind) throws {
+        try copyResource("pocket-hook.sh", to: script, permissions: 0o755)
+        guard let recipe = HookRecipe.recipe(for: kind) else {
+            return try copyResource("pocket-opencode.js", to: openCodePlugin, permissions: 0o644)
+        }
+        try edit(recipe, kind) { editor, settings in editor.add(to: &settings) }
+    }
+
+    /// Leaves pocket-hook.sh in place, because agents already open keep calling it until they restart.
+    func remove(_ kind: AgentKind) throws {
+        guard let recipe = HookRecipe.recipe(for: kind) else {
+            if exists(openCodePlugin) { try FileManager.default.removeItem(at: openCodePlugin) }
+            return
+        }
+        let file = home.appending(path: recipe.file)
+        guard exists(file) else { return }
+        if recipe.isPocketsOwnFile {
+            try FileManager.default.removeItem(at: file)
+        } else {
+            try edit(recipe, kind) { editor, settings in editor.remove(from: &settings) }
+        }
+    }
+
+    // MARK: - Steps
+
+    private func isHooked(_ kind: AgentKind) throws -> Bool {
+        guard let recipe = HookRecipe.recipe(for: kind) else { return exists(openCodePlugin) }
+        let settings = try SettingsFile(home.appending(path: recipe.file)).read()
+        return HookEditor(recipe: recipe, kind: kind, script: script.path).isInstalled(in: settings)
+    }
+
+    /// `change` returns false when it can't make sense of the settings.
+    private func edit(_ recipe: HookRecipe, _ kind: AgentKind, _ change: (HookEditor, inout OrderedJSON) -> Bool) throws {
+        let editor = HookEditor(recipe: recipe, kind: kind, script: script.path)
+        let file = SettingsFile(home.appending(path: recipe.file))
+        try file.edit { settings in
+            guard change(editor, &settings) else { throw HookError.unexpectedLayout(file.url.path) }
+        }
+    }
+
+    private func copyResource(_ name: String, to destination: URL, permissions: Int) throws {
+        guard let source = resources?.appending(path: name), exists(source) else { throw HookError.missingFromApp(name) }
+        let files = FileManager.default
+        try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(contentsOf: source).write(to: destination, options: .atomic)
+        try files.setAttributes([.posixPermissions: permissions], ofItemAtPath: destination.path)
+    }
+
+    /// If this folder is there, the agent has been used on this Mac.
+    private func settingsFolder(of kind: AgentKind) -> URL {
+        home.appending(path: kind == .opencode ? ".config/opencode" : ".\(kind.rawValue)")
+    }
+
+    private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 }

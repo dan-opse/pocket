@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The AI coding tools Pocket knows about.
-enum AgentKind: String, CaseIterable, Codable, Identifiable {
+nonisolated enum AgentKind: String, CaseIterable, Codable, Identifiable {
     case claude, codex, gemini, grok, cursor, opencode
 
     var id: String { rawValue }
@@ -30,7 +30,7 @@ enum AgentKind: String, CaseIterable, Codable, Identifiable {
 }
 
 /// What an agent is doing. The raw values are what the hook script writes.
-enum AgentState: String, Codable {
+nonisolated enum AgentState: String, Codable {
     case needsApproval = "needs_approval"
     case failed
     case working
@@ -63,7 +63,7 @@ enum AgentState: String, Codable {
     }
 }
 
-struct AgentSession: Identifiable, Equatable {
+nonisolated struct AgentSession: Identifiable, Equatable {
     var id: String
     var kind: AgentKind
     var state: AgentState

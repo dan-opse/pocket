@@ -15,6 +15,7 @@ struct AgentHookRow: View {
         } label: {
             Text(kind.name)
             Text(statusText)
+            if status == .installed { Text(nextStep) }
             ErrorNote(message: failure)
         }
         .onAppear(perform: refresh)
@@ -32,6 +33,15 @@ struct AgentHookRow: View {
         case .installed: "Hook installed"
         case .unsupported: "Shows open or closed only"
         case .error(let message): message
+        }
+    }
+
+    /// Tools only read their hooks when they start.
+    private var nextStep: String {
+        switch kind {
+        case .codex: "Restart open sessions, then type /hooks in Codex and trust Pocket's hooks."
+        case .cursor: "Restart Cursor. If your cursor-agent command is really Grok, install Grok's hook too."
+        default: "Restart open sessions to start seeing their status."
         }
     }
 

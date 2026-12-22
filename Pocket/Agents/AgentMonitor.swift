@@ -6,6 +6,7 @@ final class AgentMonitor {
     /// Most urgent first.
     private(set) var sessions: [AgentSession]
 
+    @ObservationIgnored private let installer: HookInstaller
     @ObservationIgnored private let folder: URL
     @ObservationIgnored private var watcher: FolderWatcher?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
@@ -17,11 +18,13 @@ final class AgentMonitor {
     /// Tests pass a temporary home folder here.
     init(sessions: [AgentSession] = [], home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         self.sessions = sessions
+        installer = HookInstaller(home: home)
         folder = home.appending(path: ".pocket/sessions")
     }
 
     func start() {
         guard tasks.isEmpty else { return }
+        installer.updateInstalledFiles()
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
         // Both reasons to look go through one queue. Extra ones that arrive during a look become a single next look.
@@ -47,6 +50,9 @@ final class AgentMonitor {
         tasks.forEach { $0.cancel() }
         tasks = []
         watcher = nil
+        // Otherwise an alert you have since answered would show again at the next start.
+        found = []
+        sessions = []
     }
 
     /// Hides a finished or waiting session until it changes again.

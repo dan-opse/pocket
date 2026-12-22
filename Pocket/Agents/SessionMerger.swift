@@ -46,6 +46,8 @@ nonisolated enum SessionMerger {
     /// Whether this note is about this program, so it shouldn't be listed a second time.
     private static func covers(_ note: SessionNote, _ process: AgentProcess, _ byPid: [pid_t: AgentProcess]) -> Bool {
         if let writer = byPid[note.pid] { return writer.topPid == process.pid && writer.kind == process.kind }
+        // Only these run their sessions in a service. Any other note is from an app, such as an editor.
+        guard [.codex, .grok, .opencode].contains(note.kind) else { return false }
         return Window(kind: note.kind, folder: note.folder) == Window(kind: process.kind, folder: process.folder)
     }
 

@@ -40,6 +40,8 @@ export default {
   setup(ctx) {
     const stopper = new AbortController()
     const known = new Map()
+    // Questions you haven't answered yet, listed by session. Other tools carry on meanwhile.
+    const questions = new Map()
 
     // Remembers each session's folder and parent, so a deleted one can still be named.
     async function look(id) {
@@ -48,6 +50,17 @@ export default {
         known.set(id, { parent: session.parentID, folder: session.location.directory })
       }
       return known.get(id)
+    }
+
+    // Notes questions asked and answered, and says whether any are still open.
+    function isWaiting(id, state, { type, data }) {
+      const open = questions.get(id) ?? new Set()
+      questions.set(id, open)
+      if (state === "needs_approval") open.add(data.form?.id ?? data.id)
+      else if (type === "permission.replied") open.delete(data.requestID)
+      else if (type.startsWith("form.")) open.delete(data.id)
+      else if (state !== "working") questions.delete(id)
+      return open.size > 0
     }
 
     async function handle(event) {
@@ -62,6 +75,7 @@ export default {
       }
       // OpenCode loads this plugin once per folder, and every copy hears every event.
       if (session.folder !== ctx.location.directory) return
+      if (isWaiting(id, state, event) && state === "working") return
       await runHook(state, { session_id: id, cwd: session.folder, tool_name: event.data.name ?? event.data.action })
       if (state === "remove") known.delete(id)
     }

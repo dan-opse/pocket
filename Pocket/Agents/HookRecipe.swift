@@ -51,8 +51,12 @@ extension HookRecipe {
         Event("UserPromptSubmit", "working"),
         Event("PreToolUse", "working"),
         Event("PermissionRequest", "needs_approval"),
+        // Claude asks for network access without a PermissionRequest. This one comes after about 6 seconds.
+        Event("Notification", "needs_approval", only: "permission_prompt"),
         Event("PostToolUse", "working"),
         Event("PostToolUseFailure", "working"),
+        // All the tools it ran together have ended, including any you refused.
+        Event("PostToolBatch", "working"),
         Event("Stop", "done"),
         Event("StopFailure", "failed"),
         Event("Interrupt", "idle"),

@@ -45,7 +45,21 @@ struct HookInstaller {
         }
     }
 
+    /// Brings Pocket's own files up to date after an app update. Only replaces files that are
+    /// already installed, and never touches an agent's settings. If it fails, the old ones still work.
+    func updateInstalledFiles() {
+        updateIfInstalled("pocket-hook.sh", at: script, permissions: 0o755)
+        updateIfInstalled("pocket-opencode.js", at: openCodePlugin, permissions: 0o644)
+    }
+
     // MARK: - Steps
+
+    private func updateIfInstalled(_ name: String, at installed: URL, permissions: Int) {
+        guard exists(installed), let source = resources?.appending(path: name),
+              !FileManager.default.contentsEqual(atPath: source.path, andPath: installed.path)
+        else { return }
+        try? copyResource(name, to: installed, permissions: permissions)
+    }
 
     private func isHooked(_ kind: AgentKind) throws -> Bool {
         guard let recipe = HookRecipe.recipe(for: kind) else { return exists(openCodePlugin) }

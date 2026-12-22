@@ -14,6 +14,8 @@ struct SettingsView: View {
                 Toggle("Show Music", isOn: $settings.showMusic)
                 Toggle("Show Agents", isOn: $settings.showAgents)
                 Toggle("Open the notch when an agent needs you", isOn: $settings.openForAlerts)
+                Toggle("Keep it open until I deal with it", isOn: $settings.keepAlertsOpen)
+                    .disabled(!settings.openForAlerts)
                 LoginItemRow()
             }
 

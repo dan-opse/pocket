@@ -10,14 +10,21 @@ final class AppSettings {
     /// Open the notch by itself when an agent needs you.
     var openForAlerts: Bool { didSet { store.set(openForAlerts, forKey: "openForAlerts") } }
 
+    /// On: an alert stays open until you deal with it. Off: it closes after a few seconds.
+    var keepAlertsOpen: Bool { didSet { store.set(keepAlertsOpen, forKey: "keepAlertsOpen") } }
+
     private let store: UserDefaults
 
     init(store: UserDefaults = .standard) {
         self.store = store
-        store.register(defaults: ["showMusic": true, "showAgents": true, "liveWaveform": false, "openForAlerts": true])
+        store.register(defaults: [
+            "showMusic": true, "showAgents": true, "liveWaveform": false,
+            "openForAlerts": true, "keepAlertsOpen": true,
+        ])
         showMusic = store.bool(forKey: "showMusic")
         showAgents = store.bool(forKey: "showAgents")
         liveWaveform = store.bool(forKey: "liveWaveform")
         openForAlerts = store.bool(forKey: "openForAlerts")
+        keepAlertsOpen = store.bool(forKey: "keepAlertsOpen")
     }
 }

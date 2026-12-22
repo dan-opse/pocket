@@ -96,10 +96,11 @@ final class NotchModel {
         }
     }
 
-    /// Nobody may be at the Mac, and the open notch covers other windows.
+    /// Closes an alert nobody looked at, unless the user wants alerts to stay.
     /// The closed notch still shows that an agent is waiting.
     private func closeIfIgnored() {
         alertTimeout?.cancel()
+        guard !services.settings.keepAlertsOpen else { return }
         alertTimeout = Task {
             try? await Task.sleep(for: .seconds(8))
             guard !Task.isCancelled, openedByAlert, !pointerIsInside else { return }

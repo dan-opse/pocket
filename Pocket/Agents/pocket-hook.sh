@@ -5,11 +5,14 @@
 # Usage: pocket-hook.sh <agent> <state>      (the event's JSON arrives on stdin)
 # States: working, needs_approval, done, failed, idle, or remove to delete the note.
 #
-# It saves only the state, folder, tool name, helper agent id, process id and time. Prompts, commands
-# and file contents are never saved. It prints nothing and always exits 0, because
-# agents read a hook's output and exit code as instructions.
+# The note holds only the state, folder, tool name, helper agent id, process id and time.
+# When Claude asks for something, the whole question also goes in ~/.pocket/requests until it is
+# answered, so the notch can show it. Prompts and replies are never saved.
+#
+# Agents read a hook's output and exit code as instructions. So it always exits 0, and prints
+# nothing except an answer you gave in the notch.
 
-exec >/dev/null 2>&1
+exec 3>&1 >/dev/null 2>&1
 trap 'exit 0' HUP INT TERM
 export PATH=/usr/bin:/bin LC_ALL=C
 umask 077
@@ -87,6 +90,50 @@ save_note() {
         mv -f "$temporary" "$folder_of_notes/$name.json" || rm -f "$temporary"
 }
 
+# True while Pocket is open. It keeps its process id in this file.
+pocket_is_open() {
+    local pid
+    read -r pid < "$HOME/.pocket/answering" && [ "$pid" -gt 1 ] && kill -0 "$pid"
+}
+
+# True when a person started this Claude in a terminal. Scripts that run Claude have no question on
+# screen, so waiting would only hold them up.
+has_person_at_terminal() {
+    local session
+    session=$(cat "$HOME/.claude/sessions/$(agent_pid).json")
+    [ "$(field entrypoint "$session")" = cli ]
+}
+
+# True until the session moves on, such as when you answer in the terminal instead.
+is_still_waiting() {
+    local note
+    read -r note < "$folder_of_notes/$name.json" && [[ $note == *'"state":"needs_approval"'* ]]
+}
+
+# Shows Claude's question in the notch and passes on your answer. Claude asks in the terminal at
+# the same time, and whichever is answered first counts. Without an answer this prints nothing.
+ask_in_notch() {
+    local folder="$HOME/.pocket/requests"
+    request="$folder/$name.$$" # Not local, so the clean-up below still knows it.
+    trap 'rm -f "$request.json" "$request.answer" "$request.new"' EXIT
+    mkdir -p "$folder"
+    printf '%s' "$event" > "$request.new" && mv -f "$request.new" "$request.json" || return
+    save_note
+
+    # Stop just before Claude's own limit of an hour.
+    while [ "$SECONDS" -lt 3590 ] && is_still_waiting && pocket_is_open; do
+        if [ -f "$request.answer" ]; then
+            # Another helper agent may still be waiting for its own answer.
+            local open_requests=("$folder/$name".*.json)
+            state=working
+            [ "${#open_requests[@]}" -gt 1 ] || save_note
+            cat "$request.answer" >&3
+            return
+        fi
+        sleep 0.3
+    done
+}
+
 main() {
     case "$kind" in claude | codex | gemini | grok | cursor | opencode) ;; *) return ;; esac
     case "$state" in working | needs_approval | done | failed | idle | remove) ;; *) return ;; esac
@@ -128,7 +175,13 @@ main() {
         case "$(field status)" in error) state=failed ;; aborted) state=idle ;; esac
     fi
 
-    if [ "$state" = remove ]; then rm -f "$folder_of_notes/$name.json"; else save_note; fi
+    if [ "$state" = remove ]; then
+        rm -f "$folder_of_notes/$name.json"
+    elif [ "$kind:$event_name" = claude:PermissionRequest ] && pocket_is_open && has_person_at_terminal; then
+        ask_in_notch
+    else
+        save_note
+    fi
 }
 
 main "$@"

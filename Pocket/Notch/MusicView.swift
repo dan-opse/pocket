@@ -6,6 +6,7 @@ struct MusicView: View {
 
     let track: Track?
     let nowPlaying: NowPlayingService
+    let audio: AudioLevels
 
     var body: some View {
         Group {
@@ -25,10 +26,15 @@ struct MusicView: View {
         HStack(spacing: 18) {
             CoverView(artwork: nowPlaying.artwork, size: 94, cornerRadius: 12)
             VStack(spacing: 0) {
-                MarqueeText(text: track.title, font: .system(size: 14, weight: .semibold))
-                MarqueeText(text: track.artist, font: .system(size: 12))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .padding(.top, 2)
+                HStack(spacing: 14) {
+                    VStack(spacing: 2) {
+                        MarqueeText(text: track.title, font: .system(size: 14, weight: .semibold))
+                        MarqueeText(text: track.artist, font: .system(size: 12))
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
+                    WaveformView(nowPlaying: nowPlaying, audio: audio)
+                        .frame(width: 30, height: 22)
+                }
                 ProgressBar(track: track, seek: nowPlaying.seek)
                     .padding(.top, 6)
                 controls(track)

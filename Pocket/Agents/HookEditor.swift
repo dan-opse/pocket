@@ -53,7 +53,7 @@ struct HookEditor {
         // Quoted, in case the home folder's name has a space or quote in it.
         let quotedScript = "'" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"
         let command = OrderedJSON.string("\(quotedScript) \(kind.rawValue) \(event.state)")
-        let timeout = OrderedJSON.number(recipe.timeout)
+        let timeout = OrderedJSON.number(event.timeout ?? recipe.timeout)
         guard recipe.isGrouped else { return .object(["command": command, "timeout": timeout]) }
 
         let hooks = OrderedJSON.array([.object(["type": .string("command"), "command": command, "timeout": timeout])])

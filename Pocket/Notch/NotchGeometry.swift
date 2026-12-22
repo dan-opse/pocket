@@ -7,7 +7,7 @@ struct NotchGeometry: Equatable {
     let screenFrame: CGRect
 
     static let openWidth: CGFloat = 520
-    /// Tallest the open notch gets below the camera housing.
+    /// Tallest a list gets below the camera housing.
     /// It cuts through the sixth agent row on purpose, to hint that the list scrolls.
     static let maxContentHeight: CGFloat = 188
     /// Spare room so the opening spring can overshoot without being cut off.
@@ -44,7 +44,7 @@ struct NotchGeometry: Equatable {
     var windowFrame: CGRect {
         frame(for: NotchLayout(size: CGSize(
             width: Self.openWidth + Self.springRoom * 2,
-            height: notchSize.height + Self.maxContentHeight + Self.springRoom
+            height: notchSize.height + max(Self.maxContentHeight, AgentDetailView.height) + Self.springRoom
         )))
     }
 

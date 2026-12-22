@@ -13,16 +13,14 @@ struct CollapsedContent: Equatable {
     static let cameraGap: CGFloat = 8
     static let outerPadding: CGFloat = 13
 
-    /// Left: the cover, or the agent's color dot when there is no music.
+    /// Left: the cover and waveform, or the agent's color dot when there is no music.
     var leftWidth: CGFloat {
-        if hasMusic { return Self.sideWidth([Self.coverSize]) }
+        if hasMusic { return Self.sideWidth([Self.coverSize, Self.waveformWidth]) }
         return Self.sideWidth(session == nil ? [] : [Self.glyphSize])
     }
 
-    /// Right: the waveform, the agent's glyph, or both.
-    var rightWidth: CGFloat {
-        Self.sideWidth((hasMusic ? [Self.waveformWidth] : []) + (session == nil ? [] : [Self.glyphSize]))
-    }
+    /// Right: what the agent is doing.
+    var rightWidth: CGFloat { Self.sideWidth(session == nil ? [] : [Self.glyphSize]) }
 
     /// The sides can differ in width, so the shape shifts to keep its gap exactly over the camera.
     func layout(around notch: CGSize) -> NotchLayout {

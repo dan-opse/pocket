@@ -9,6 +9,11 @@ final class NotchModel {
     /// The tab last picked. Read `tab` instead: this one may have been switched off since.
     private var pickedTab = NotchTab.music
 
+    /// The agent being looked at up close. Nil shows the list.
+    var openedSessionID: AgentSession.ID?
+
+    /// True while you are typing in the notch, which keeps it open wherever the pointer goes.
+    private(set) var hasKeyboard = false
     private var pointerIsInside = false
     /// True while the notch is open because an agent asked, not because of the pointer.
     private var openedByAlert = false
@@ -28,6 +33,10 @@ final class NotchModel {
     var track: Track? { services.settings.showMusic ? services.nowPlaying.track : nil }
     var sessions: [AgentSession] { services.settings.showAgents ? services.agents.sessions : [] }
 
+    var openedSession: AgentSession? { sessions.first { $0.id == openedSessionID } }
+    /// The most urgent agent that is stuck without you.
+    var sessionToAttend: AgentSession? { sessions.first { [.needsApproval, .failed].contains($0.state) } }
+
     var collapsed: CollapsedContent {
         CollapsedContent(hasMusic: track != nil, session: sessions.first { $0.state.showsWhenCollapsed })
     }
@@ -39,13 +48,19 @@ final class NotchModel {
     }
 
     private var openLayout: NotchLayout {
-        let content = tab == .agents ? AgentsView.height(for: sessions.count) : MusicView.height
+        let content = switch tab {
+        case .agents: openedSession == nil ? AgentsView.height(for: sessions.count) : AgentDetailView.height
+        default: MusicView.height
+        }
         return NotchLayout(size: CGSize(width: NotchGeometry.openWidth, height: geometry.notchSize.height + content))
     }
 
     // MARK: Opening and closing
 
-    func pick(_ tab: NotchTab) { pickedTab = tab }
+    func pick(_ tab: NotchTab) {
+        pickedTab = tab
+        openedSessionID = nil
+    }
 
     func open() {
         guard !isOpen, !tabs.isEmpty else { return }
@@ -55,7 +70,18 @@ final class NotchModel {
     func close() {
         isOpen = false
         openedByAlert = false
+        openedSessionID = nil
         alertTimeout?.cancel()
+    }
+
+    /// Clicking a text box in the notch takes the keyboard, and clicking anywhere else gives it back.
+    func keyboardChanged(isHere: Bool) {
+        hasKeyboard = isHere
+        if isHere {
+            openedByAlert = false
+        } else if !pointerIsInside {
+            close()
+        }
     }
 
     /// The short waits stop the notch flashing open when the pointer only passes by.
@@ -66,7 +92,7 @@ final class NotchModel {
         pendingHover = Task {
             try? await Task.sleep(for: .milliseconds(isInside ? 120 : 250))
             guard !Task.isCancelled else { return }
-            if isInside { openFromHover() } else { close() }
+            if isInside { openFromHover() } else if !hasKeyboard { close() }
         }
     }
 
@@ -84,13 +110,20 @@ final class NotchModel {
         let hasNewAlert = !nowWaiting.subtracting(waitingIDs).isEmpty
         waitingIDs = nowWaiting
 
-        if hasNewAlert, services.settings.openForAlerts {
+        // Don't pull the page away while you are typing on it.
+        if hasNewAlert, services.settings.openForAlerts, !hasKeyboard {
             pickedTab = .agents
             if !isOpen {
                 openedByAlert = true
                 open()
             }
             if openedByAlert { closeIfIgnored() }
+        }
+        if openedByAlert, !nowWaiting.isEmpty {
+            // Go straight to the question, then on to the next once that is answered.
+            if openedSessionID.map(nowWaiting.contains) != true {
+                openedSessionID = sessions.first { nowWaiting.contains($0.id) }?.id
+            }
         } else if nowWaiting.isEmpty, openedByAlert {
             close()
         }

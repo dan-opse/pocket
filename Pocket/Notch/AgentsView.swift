@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// The Agents page: one row per session, most urgent first.
+/// The Agents page: one row per session, most urgent first. Click a row to see more and answer.
 struct AgentsView: View {
     let sessions: [AgentSession]
-    let dismiss: (AgentSession) -> Void
+    let agents: AgentMonitor
+    let open: (AgentSession) -> Void
 
     private static let rowHeight: CGFloat = 32
     private static let padding: CGFloat = 8
@@ -32,7 +33,7 @@ struct AgentsView: View {
         ScrollView {
             VStack(spacing: 0) {
                 ForEach(sessions) { session in
-                    AgentRow(session: session) { dismiss(session) }
+                    AgentRow(session: session, agents: agents) { open(session) }
                         .frame(height: Self.rowHeight)
                 }
             }
@@ -53,17 +54,30 @@ struct AgentsView: View {
     }
 }
 
-/// One session: who, where, what it is doing, and a button to hide it.
+/// One session: who, where, what it is doing, and buttons to go to it or hide it.
 private struct AgentRow: View {
     let session: AgentSession
-    let dismiss: () -> Void
+    let agents: AgentMonitor
+    let open: () -> Void
+    @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            description
-                .accessibilityElement(children: .combine)
+        HStack(spacing: 2) {
+            Button(action: open) {
+                description.contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, 6)
+            IconButton(label: "Go to \(session.displayName)", symbol: "arrow.up.forward.app", size: 11, opacity: 0.6) {
+                Task { try? await agents.show(session) }
+            }
             dismissButton
         }
+        .padding(.leading, 6)
+        .frame(maxHeight: .infinity)
+        .background(.white.opacity(isHovered ? 0.08 : 0), in: .rect(cornerRadius: 8))
+        .padding(.horizontal, -6)
+        .onHover { isHovered = $0 }
         .font(.system(size: 12))
         .lineLimit(1)
     }
@@ -73,29 +87,24 @@ private struct AgentRow: View {
             Circle()
                 .fill(session.kind.color)
                 .frame(width: 8, height: 8)
-            Text(session.kind.name)
+            Text(session.displayName)
                 .fontWeight(.semibold)
-            if let project = session.projectName {
-                Text(project)
-                    .foregroundStyle(.white.opacity(0.6))
-            }
+                .layoutPriority(1)
+            Text(session.subtitle)
+                .foregroundStyle(.white.opacity(0.5))
             Spacer(minLength: 12)
-            if let detail = session.detail {
-                Text(detail)
-                    .foregroundStyle(.white.opacity(0.45))
-                    .truncationMode(.middle)
-            }
             Text(session.state.label)
                 .fontWeight(.medium)
                 .foregroundStyle(session.state.tint)
                 .fixedSize()
+                .layoutPriority(2)
         }
     }
 
     /// Rows without the button keep its space, so the state labels line up.
     @ViewBuilder private var dismissButton: some View {
         if session.state.canBeDismissed {
-            IconButton(label: "Dismiss \(session.kind.name)", symbol: "xmark", size: 9, opacity: 0.6, action: dismiss)
+            IconButton(label: "Dismiss \(session.displayName)", symbol: "xmark", size: 9, opacity: 0.6) { agents.dismiss(session) }
         } else {
             Color.clear.frame(width: 23, height: 23)
         }

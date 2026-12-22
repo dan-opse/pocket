@@ -66,6 +66,7 @@ final class NotchWindowController {
         let model = NotchModel(services: services, geometry: geometry)
         self.model = model
         window = NotchWindow(content: NotchRootView(model: model))
+        window?.onKeyboardChange = { [weak model] in model?.keyboardChanged(isHere: $0) }
         pointer.start { [weak self] in self?.updatePointer() }
         tasks = [Task { await watchLayout(of: model) }, Task { await watchAlerts(for: model) }]
     }
@@ -76,6 +77,7 @@ final class NotchWindowController {
     private func watchLayout(of model: NotchModel) async {
         for await _ in Observations({ model.layout }) {
             if Task.isCancelled { return }
+            if !model.isOpen { window?.giveBackKeyboard() }
             updatePointer()
         }
     }

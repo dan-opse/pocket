@@ -17,6 +17,34 @@ struct IconButton: View {
     }
 }
 
+/// A small rounded button with words on it. The prominent one is the likely choice.
+struct PillButton: View {
+    let label: String
+    var symbol: String?
+    var isProminent = false
+    let action: () -> Void
+    @State private var isHovered = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                if let symbol { Image(systemName: symbol) }
+                Text(label).lineLimit(1)
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(isProminent ? .black : .white)
+            .padding(.horizontal, 12)
+            .frame(height: 24)
+            .background(.white.opacity(isProminent ? (isHovered ? 1 : 0.88) : (isHovered ? 0.26 : 0.16)), in: .capsule)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .opacity(isEnabled ? 1 : 0.4)
+        .onHover { isHovered = $0 }
+    }
+}
+
 private struct HoverCircleStyle: ButtonStyle {
     let diameter: CGFloat
     @State private var isHovered = false

@@ -29,7 +29,7 @@ struct SettingsView: View {
             }
 
             Section("Agents") {
-                Text("Install adds Pocket's hooks to that tool, backing up any settings file it changes, which may be re-indented. Remove takes the hooks out.")
+                Text("Install adds Pocket's hooks to that tool, backing up any settings file it changes, which may be re-indented. Remove takes the hooks out. With Claude's hook you can also answer its questions from the notch.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 ForEach(AgentKind.allCases) { kind in

@@ -60,14 +60,15 @@ nonisolated enum SessionMerger {
             state: isOldNews ? .idle : note.state,
             folder: note.folder,
             detail: note.detail,
-            updatedAt: note.updatedAt
+            updatedAt: note.updatedAt,
+            pid: note.pid
         )
     }
 
     private static func session(from process: AgentProcess) -> AgentSession {
         AgentSession(
             id: "process-\(process.pid)", kind: process.kind, state: .running,
-            folder: process.folder, detail: nil, updatedAt: process.startedAt
+            folder: process.folder, detail: nil, updatedAt: process.startedAt, pid: process.pid
         )
     }
 

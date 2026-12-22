@@ -1,0 +1,86 @@
+import AppKit
+
+/// Talks to the Orca app through its command line tool: tab names, showing a tab, and typing into one.
+nonisolated enum Orca {
+    private static let app = "com.stablyai.orca"
+
+    /// Orca gives each terminal an id, and every program started in it can see that id.
+    static func terminal(of pid: pid_t) -> String? {
+        guard let id = ProcessList.environmentValue("ORCA_TERMINAL_HANDLE", of: pid),
+              id.hasPrefix("term_"), id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "_-".contains($0)) })
+        else { return nil }
+        return id
+    }
+
+    /// Every tab's name, by terminal id.
+    @concurrent static func tabNames() async -> [String: String]? {
+        struct Reply: Decodable {
+            struct Result: Decodable { var terminals: [Terminal] }
+            struct Terminal: Decodable { var handle: String; var title: String? }
+            var result: Result
+        }
+        guard let data = run(["terminal", "list", "--json"]),
+              let reply = try? JSONDecoder().decode(Reply.self, from: data)
+        else { return nil }
+        // Agents Orca starts by itself get a code for a name. Claude's own name says more.
+        let named = reply.result.terminals.filter { $0.title?.isEmpty == false && $0.title?.hasPrefix("worker-task_") == false }
+        return Dictionary(named.map { ($0.handle, $0.title ?? "") }, uniquingKeysWith: { first, _ in first })
+    }
+
+    @concurrent static func show(_ terminal: String) async throws {
+        guard run(["terminal", "switch", "--terminal", terminal, "--json"]) != nil else { throw AgentError.orcaRefused }
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) { await AppWindow.bringForward(url) }
+    }
+
+    /// Types the text and presses Return.
+    @concurrent static func type(_ text: String, into terminal: String) async throws {
+        // One word, so that text starting with a dash isn't taken for an option.
+        guard run(["terminal", "send", "--terminal", terminal, "--text=\(text)", "--enter", "--json"]) != nil else {
+            throw AgentError.orcaRefused
+        }
+    }
+
+    /// Nil if it failed. Blocks, so only call it away from the main thread.
+    private static func run(_ arguments: [String]) -> Data? {
+        let places = ["/Applications/Orca.app/Contents/Resources/bin/orca", "/usr/local/bin/orca"]
+        guard let tool = places.first(where: FileManager.default.isExecutableFile) else { return nil }
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(filePath: tool)
+        process.arguments = arguments
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        // Don't wait forever if Orca is stuck.
+        let timeout = DispatchWorkItem { process.terminate() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 8, execute: timeout)
+        let data = try? output.fileHandleForReading.readToEnd()
+        process.waitUntilExit()
+        timeout.cancel()
+        return process.terminationStatus == 0 ? data ?? Data() : nil
+    }
+}
+
+/// Finds the app an agent runs in, for agents outside Orca.
+nonisolated enum AppWindow {
+    /// Brings forward the terminal or editor that started this program. It can't pick the tab.
+    @concurrent static func showApp(owning pid: pid_t) async throws {
+        var current = pid
+        // The limit guards against a loop, since programs can come and go while we look.
+        for _ in 0..<50 {
+            if let app = NSRunningApplication(processIdentifier: current), app.activationPolicy == .regular,
+               let url = app.bundleURL { return await bringForward(url) }
+            guard let parent = ProcessList.entry(for: current)?.parent, parent > 1 else { break }
+            current = parent
+        }
+        throw AgentError.noTerminal
+    }
+
+    /// Pocket is never the active app, and macOS only lets those switch apps by opening them.
+    static func bringForward(_ app: URL) async {
+        let options = NSWorkspace.OpenConfiguration()
+        options.activates = true
+        _ = try? await NSWorkspace.shared.openApplication(at: app, configuration: options)
+    }
+}

@@ -1,9 +1,103 @@
+// Adapted from Isle (MIT, (c) 2026 Matthew Hamilton). See Vendor/isle-LICENSE.txt
 import AppKit
 
-/// Owns the notch window and starts the services. STUB: replaced by the notch worker.
+/// Owns the notch window: puts it on the right screen and connects it to the pointer and the services.
 final class NotchWindowController {
     let services: Services
-    init(services: Services) { self.services = services }
-    func start() {}
-    func stop() {}
+    private let runner: ServiceRunner
+    private let pointer = PointerTracker()
+    private var model: NotchModel?
+    private var window: NotchWindow?
+    private var tasks: [Task<Void, Never>] = []
+    private var screenObserver: (any NSObjectProtocol)?
+
+    /// How far the pointer may stray from the open notch before it closes.
+    /// About one row, so dismissing the last agent does not close it under your pointer.
+    private static let hoverMargin: CGFloat = 28
+
+    init(services: Services) {
+        self.services = services
+        runner = ServiceRunner(services: services)
+    }
+
+    func start() {
+        guard window == nil else { return }
+        runner.start()
+        watchScreens()
+        placeWindow()
+    }
+
+    func stop() {
+        runner.stop()
+        pointer.stop()
+        tasks.forEach { $0.cancel() }
+        tasks = []
+        screenObserver.map(NotificationCenter.default.removeObserver)
+        screenObserver = nil
+        window?.close()
+        window = nil
+        model = nil
+    }
+
+    // MARK: Window
+
+    /// Plugging in or removing a display can move or remove the notch.
+    private func watchScreens() {
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.placeWindow() }
+        }
+    }
+
+    /// With no screen at all (lid closed) this does nothing; the next screen change calls it again.
+    private func placeWindow() {
+        guard let geometry = NotchGeometry.current() else { return }
+        if let model {
+            model.geometry = geometry
+        } else {
+            makeWindow(geometry: geometry)
+        }
+        window?.setFrame(geometry.windowFrame, display: true)
+        window?.orderFrontRegardless()
+    }
+
+    private func makeWindow(geometry: NotchGeometry) {
+        let model = NotchModel(services: services, geometry: geometry)
+        self.model = model
+        window = NotchWindow(content: NotchRootView(model: model))
+        pointer.start { [weak self] in self?.updatePointer() }
+        tasks = [Task { await watchLayout(of: model) }, Task { await watchAlerts(for: model) }]
+    }
+
+    // MARK: Reacting to changes
+
+    /// The notch can grow or shrink under a pointer that is standing still.
+    private func watchLayout(of model: NotchModel) async {
+        for await _ in Observations({ model.layout }) {
+            if Task.isCancelled { return }
+            updatePointer()
+        }
+    }
+
+    private func watchAlerts(for model: NotchModel) async {
+        for await sessions in Observations({ model.sessions }) {
+            if Task.isCancelled { return }
+            model.checkForAlerts(in: sessions)
+        }
+    }
+
+    private func updatePointer() {
+        // A held button means a drag, such as the progress bar. Wait for it to end.
+        guard let model, let window, NSEvent.pressedMouseButtons == 0 else { return }
+        var shape = model.geometry.frame(for: model.layout)
+        // At the very top of the screen the pointer sits just above the frame.
+        shape.size.height += 2
+
+        let point = NSEvent.mouseLocation
+        let hoverArea = model.isOpen ? shape.insetBy(dx: -Self.hoverMargin, dy: -Self.hoverMargin) : shape
+        model.pointerChanged(isInside: hoverArea.contains(point))
+        // The window is bigger than the notch. This is what lets clicks beside it reach the app below.
+        window.ignoresMouseEvents = !shape.contains(point)
+    }
 }

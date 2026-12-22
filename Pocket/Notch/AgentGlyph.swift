@@ -59,37 +59,75 @@ struct AgentGlyph: View {
     }
 }
 
-/// Eight dots with a bright one going round. It ticks in steps, which costs far less than a smooth spin.
-private struct Spinner: View {
+/// Eight dots with a bright one going round.
+private struct Spinner: NSViewRepresentable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let dots = 8
-    private static let secondsPerStep = 0.12
+    func makeNSView(context: Context) -> SpinnerView { SpinnerView() }
 
-    var body: some View {
-        if reduceMotion {
-            ring(step: Self.dots)
-        } else {
-            TimelineView(.periodic(from: .distantPast, by: Self.secondsPerStep)) { context in
-                ring(step: Int(context.date.timeIntervalSinceReferenceDate / Self.secondsPerStep))
-            }
+    func updateNSView(_ view: SpinnerView, context: Context) { view.isSpinning = !reduceMotion }
+}
+
+/// A ring of dots that macOS turns for us, so Pocket itself sleeps while it spins.
+private final class SpinnerView: NSView {
+    var isSpinning = false {
+        didSet { if isSpinning != oldValue { needsLayout = true } }
+    }
+
+    private let ring = CALayer()
+    private let dots = (0..<8).map { _ in CALayer() }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        for (index, dot) in dots.enumerated() {
+            dot.backgroundColor = .white
+            // The first dot is the bright one, and those behind it fade.
+            dot.opacity = 1 - Float(index) * 0.11
+            ring.addSublayer(dot)
+        }
+        layer?.addSublayer(ring)
+    }
+
+    required init?(coder: NSCoder) { fatalError("Pocket has no storyboards") }
+
+    override func layout() {
+        super.layout()
+        // Layers animate every change by default, and here the dots should just be in place.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.frame = bounds
+        placeDots()
+        CATransaction.commit()
+
+        ring.removeAnimation(forKey: "spin")
+        if isSpinning { spin() }
+    }
+
+    /// Layers can lose their animations while they are off screen, so set them up again on return.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { needsLayout = true }
+    }
+
+    private func placeDots() {
+        let size = bounds.width * 0.2
+        let radius = (bounds.width - size) / 2
+        for (index, dot) in dots.enumerated() {
+            let angle = Double(index) / Double(dots.count) * 2 * .pi
+            dot.bounds.size = CGSize(width: size, height: size)
+            dot.cornerRadius = size / 2
+            dot.position = CGPoint(x: bounds.midX + radius * cos(angle), y: bounds.midY + radius * sin(angle))
         }
     }
 
-    private func ring(step: Int) -> some View {
-        Canvas { canvas, size in
-            let dot = size.width * 0.2
-            let radius = (size.width - dot) / 2
-            for index in 0..<Self.dots {
-                let angle = Double(index) / Double(Self.dots) * 2 * .pi
-                let center = CGPoint(x: size.width / 2 + radius * cos(angle), y: size.height / 2 + radius * sin(angle))
-                // Dots fade the longer ago the bright one passed them.
-                let age = (step - index) % Self.dots
-                canvas.fill(
-                    Path(ellipseIn: CGRect(x: center.x - dot / 2, y: center.y - dot / 2, width: dot, height: dot)),
-                    with: .color(.white.opacity(1 - Double(age) * 0.11))
-                )
-            }
-        }
+    /// Turns clockwise in steps of one dot, so each dot seems to light up in turn.
+    private func spin() {
+        let spin = CAKeyframeAnimation(keyPath: "transform.rotation.z")
+        spin.values = dots.indices.map { -Double($0) / Double(dots.count) * 2 * .pi }
+        spin.calculationMode = .discrete
+        spin.duration = 0.12 * Double(dots.count)
+        spin.repeatCount = .infinity
+        ring.add(spin, forKey: "spin")
     }
 }

@@ -9,55 +9,36 @@ struct WaveformView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let isPlaying = nowPlaying.track?.isPlaying ?? false
-        let inventsMovement = isPlaying && audio.levels.isEmpty && !reduceMotion
-
-        // Pausing the timeline is what keeps the CPU idle when nothing plays.
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !inventsMovement)) { context in
-            WaveformBars(levels: levels(at: context.date), strength: isPlaying ? 1 : 0)
-                .fill(LinearGradient(colors: nowPlaying.colors, startPoint: .leading, endPoint: .trailing))
-        }
-        .animation(.easeOut(duration: 0.3), value: isPlaying)
-        .accessibilityHidden(true)
+        WaveformBars(movement: movement, colors: nowPlaying.colors)
+            .accessibilityHidden(true)
     }
 
-    private func levels(at date: Date) -> [Double] {
-        if reduceMotion { return [0.35, 0.7, 0.5, 0.9, 0.6, 0.4] }
-        return audio.levels.isEmpty ? Self.inventedLevels(at: date) : audio.levels
-    }
-
-    /// Each bar swings at its own speed. Even speeds would look like a wave marching past.
-    private static func inventedLevels(at date: Date) -> [Double] {
-        let time = date.timeIntervalSinceReferenceDate
-        return zip([4.6, 6.3, 3.8, 7.4, 5.2, 3.3], [0, 0.9, 1.8, 0.45, 2.3, 1.35]).map { speed, start in
-            0.55 + 0.35 * sin(time * speed + start)
-        }
+    private var movement: WaveformMovement {
+        guard nowPlaying.track?.isPlaying == true else { return .dots }
+        if reduceMotion { return .levels([0.35, 0.7, 0.5, 0.9, 0.6, 0.4]) }
+        return audio.levels.isEmpty ? .swinging : .levels(audio.levels)
     }
 }
 
-/// The bars as one shape, so a single gradient runs across all of them.
-private struct WaveformBars: Shape {
-    let levels: [Double]
-    /// 1 shows the levels, 0 shows dots. Animating it opens and closes the bars smoothly.
-    var strength: Double
+/// What the bars are doing.
+enum WaveformMovement: Equatable {
+    case dots
+    /// The made-up movement.
+    case swinging
+    /// One height per bar, from 0 to 1.
+    case levels([Double])
+}
 
-    var animatableData: Double {
-        get { strength }
-        set { strength = newValue }
-    }
+/// Puts the AppKit view below into SwiftUI.
+/// SwiftUI would have to redraw every frame itself. AppKit's layers can be animated by macOS instead.
+private struct WaveformBars: NSViewRepresentable {
+    let movement: WaveformMovement
+    let colors: [Color]
 
-    func path(in rect: CGRect) -> Path {
-        let spacing: CGFloat = 2
-        let barWidth = (rect.width - spacing * CGFloat(levels.count - 1)) / CGFloat(levels.count)
-        var path = Path()
-        for (index, level) in levels.enumerated() {
-            let height = max(barWidth, rect.height * level * strength)
-            let bar = CGRect(
-                x: rect.minX + CGFloat(index) * (barWidth + spacing), y: rect.midY - height / 2,
-                width: barWidth, height: height
-            )
-            path.addRoundedRect(in: bar, cornerSize: CGSize(width: barWidth / 2, height: barWidth / 2))
-        }
-        return path
+    func makeNSView(context: Context) -> WaveformBarsView { WaveformBarsView() }
+
+    func updateNSView(_ view: WaveformBarsView, context: Context) {
+        view.colors = colors
+        view.movement = movement
     }
 }

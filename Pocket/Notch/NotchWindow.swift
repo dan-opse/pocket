@@ -40,8 +40,18 @@ final class NotchWindow: NSPanel {
         onKeyboardChange?(false)
     }
 
-    /// Escape.
+    /// Escape in a text box.
     override func cancelOperation(_ sender: Any?) { giveBackKeyboard() }
+
+    /// Escape once the text box has gone. Then nothing turns the key into the call above.
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 { giveBackKeyboard() } else { super.keyDown(with: event) }
+    }
+
+    /// For views, which can't see the window they are in.
+    static func giveBackKeyboard() {
+        NSApp.windows.forEach { ($0 as? NotchWindow)?.giveBackKeyboard() }
+    }
 
     /// macOS hands the keyboard back to the app in front when this window leaves the screen, even for an instant.
     func giveBackKeyboard() {

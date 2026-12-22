@@ -21,7 +21,8 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
         case replies([String: String])
     }
 
-    /// The file's name without its ending: the session's id, a dot, then the waiting script's process id.
+    /// The file's name without its ending. The session's id comes first and the waiting script's process id last,
+    /// with dots between the parts.
     var id: String
     var tool: String
     /// Everything the tool was given, so nothing is hidden from the person allowing it.
@@ -31,17 +32,19 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
 
     var sessionID: String { String(id.prefix { $0 != "." }) }
 
-    /// Reads every open request, oldest first, and deletes the ones nobody waits for any more.
+    /// Reads every open request, oldest first, and deletes what scripts that were stopped left behind.
     static func readAll(in folder: URL) -> [AgentRequest] {
         let files = (try? FileManager.default.contentsOfDirectory(
             at: folder, includingPropertiesForKeys: [.creationDateKey], options: .skipsHiddenFiles
         )) ?? []
-        let requests = files.filter { $0.pathExtension == "json" }.compactMap { file -> (AgentRequest, Date)? in
-            guard let request = AgentRequest(file: file) else { return nil }
-            guard request.isScriptWaiting else {
+        let requests = files.compactMap { file -> (AgentRequest, Date)? in
+            // The question, the same while it is being written, and your answer.
+            guard ["json", "new", "answer"].contains(file.pathExtension) else { return nil }
+            guard isScriptWaiting(file.deletingPathExtension().lastPathComponent) else {
                 try? FileManager.default.removeItem(at: file)
                 return nil
             }
+            guard file.pathExtension == "json", let request = AgentRequest(file: file) else { return nil }
             return (request, (try? file.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .now)
         }
         return requests.sorted { $0.1 < $1.1 }.map(\.0)
@@ -62,7 +65,7 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
 
     /// Writes the reply that the script passes on to Claude.
     func send(_ answer: Answer, in folder: URL) throws {
-        guard isScriptWaiting, let event = Self.event(in: folder.appending(path: "\(id).json")) else {
+        guard Self.isScriptWaiting(id), let event = Self.event(in: folder.appending(path: "\(id).json")) else {
             throw AgentError.noLongerWaiting
         }
         var decision: [String: Any]
@@ -85,7 +88,7 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
 
     // MARK: - Reading
 
-    private var isScriptWaiting: Bool {
+    private static func isScriptWaiting(_ id: ID) -> Bool {
         guard let pid = id.split(separator: ".").last.flatMap({ pid_t($0) }) else { return false }
         return ProcessList.entry(for: pid) != nil
     }

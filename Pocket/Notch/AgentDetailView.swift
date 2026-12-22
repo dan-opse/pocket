@@ -52,11 +52,9 @@ struct AgentDetailView: View {
         if let request = session.request {
             Group {
                 if request.questions.isEmpty {
-                    PermissionView(request: request) { answer in attempt { try agents.answer(request, answer) } }
+                    PermissionView(request: request) { reply(to: request, with: $0) }
                 } else {
-                    QuestionView(questions: request.questions) { replies in
-                        attempt { try agents.answer(request, .replies(replies)) }
-                    }
+                    QuestionView(questions: request.questions) { reply(to: request, with: .replies($0)) }
                 }
             }
             .modifier(WaitsBeforeClicks())
@@ -73,6 +71,13 @@ struct AgentDetailView: View {
         } else {
             ChatView(session: session) { message in try await agents.send(message, to: session) }
                 .id(session.id)
+        }
+    }
+
+    private func reply(to request: AgentRequest, with answer: AgentRequest.Answer) {
+        attempt {
+            try agents.answer(request, answer)
+            NotchWindow.giveBackKeyboard()
         }
     }
 
@@ -151,6 +156,9 @@ private struct QuestionView: View {
                 }
             }
             .scrollIndicators(.automatic)
+            // The next question's choices appear under the pointer, so a double click must not pick one.
+            .modifier(WaitsBeforeClicks())
+            .id(index)
             HStack(spacing: 8) {
                 MessageField(hint: "Or type your own answer", text: $ownAnswer, submit: next)
                 if question.allowsSeveral {
@@ -296,7 +304,11 @@ private struct ChatView: View {
         failure = nil
         message = ""
         Task {
-            do { try await send(text) } catch {
+            do {
+                try await send(text)
+                // Unless you are already writing the next one.
+                if message.isEmpty { NotchWindow.giveBackKeyboard() }
+            } catch {
                 failure = error.localizedDescription
                 message = text // Nothing you typed is lost.
             }

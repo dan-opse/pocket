@@ -1,4 +1,5 @@
 // Adapted from Isle (MIT, (c) 2026 Matthew Hamilton). See Vendor/isle-LICENSE.txt
+import AppKit
 import CoreAudio
 import Foundation
 import os
@@ -47,6 +48,7 @@ nonisolated final class ProcessTap: @unchecked Sendable {
     // Kept in properties because Core Audio needs the very same block again to remove a listener.
     private var onProcessesChanged: AudioObjectPropertyListenerBlock?
     private var onOutputChanged: AudioObjectPropertyListenerBlock?
+    private var onWake: NSObjectProtocol?
 
     func follow(_ app: TappedApp, report: @escaping @MainActor @Sendable (State) -> Void) {
         queue.async { [self] in
@@ -95,6 +97,7 @@ nonisolated final class ProcessTap: @unchecked Sendable {
         }
     }
 
+    /// Runs after a change of output or a wake from sleep, either of which can stop the sound.
     /// Our device is not tied to the speakers, so it normally survives a change of output.
     /// Rebuilding every time made AirPods grab the sound back, so only do it if sound stopped.
     private func rebuildIfStalled() {
@@ -167,6 +170,12 @@ nonisolated final class ProcessTap: @unchecked Sendable {
     private func addListeners() {
         onProcessesChanged = listen(to: kAudioHardwarePropertyProcessObjectList) { $0.refresh() }
         onOutputChanged = listen(to: kAudioHardwarePropertyDefaultOutputDevice) { $0.rebuildIfStalled() }
+        onWake = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            queue.async { self.rebuildIfStalled() }
+        }
     }
 
     private func listen(
@@ -185,6 +194,8 @@ nonisolated final class ProcessTap: @unchecked Sendable {
         remove(onOutputChanged, from: kAudioHardwarePropertyDefaultOutputDevice)
         onProcessesChanged = nil
         onOutputChanged = nil
+        if let onWake { NSWorkspace.shared.notificationCenter.removeObserver(onWake) }
+        onWake = nil
     }
 
     private func remove(_ block: AudioObjectPropertyListenerBlock?, from property: AudioObjectPropertySelector) {

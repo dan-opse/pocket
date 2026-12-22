@@ -9,6 +9,12 @@ final class AudioLevels {
     private(set) var levels: [Double] = []
     private(set) var errorMessage: String?
 
+    /// Without permission macOS sends pure silence instead of an error. A muted player does too.
+    private static let silenceHint = "Pocket hears only silence from this player. It may be muted, "
+        + "or permission may be off in System Settings, Privacy & Security, "
+        + "Screen & System Audio Recording."
+    private static let silenceLimit = 5.0  // seconds
+
     @ObservationIgnored private var app: TappedApp?
     @ObservationIgnored private var publishing: Task<Void, Never>?
     @ObservationIgnored private var smoother = LevelSmoother()
@@ -55,9 +61,22 @@ final class AudioLevels {
     private func startPublishing(from analyzer: SpectrumAnalyzer) {
         publishing = Task { [weak self] in
             while !Task.isCancelled, self != nil {
-                self?.publish(analyzer.takePeaks())
+                self?.update(from: analyzer)
                 try? await Task.sleep(for: .seconds(1.0 / 30))
             }
+        }
+    }
+
+    /// Long pure silence empties `levels`, so the waveform invents its movement instead of lying
+    /// flat. We keep reading, so real sound brings the true levels back.
+    private func update(from analyzer: SpectrumAnalyzer) {
+        let peaks = analyzer.takePeaks()
+        let hint = analyzer.secondsOfSilence >= Self.silenceLimit ? Self.silenceHint : nil
+        if errorMessage != hint { errorMessage = hint }
+        if hint == nil {
+            publish(peaks)
+        } else if !levels.isEmpty {
+            levels = []
         }
     }
 

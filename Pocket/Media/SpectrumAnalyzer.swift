@@ -9,8 +9,8 @@ import Synchronization
 /// So all memory is set aside in `init`, and nothing here waits for another thread.
 ///
 /// `@unchecked Sendable` is safe because each part has one clear owner: the constants never
-/// change, the buffers and `newSampleCount` are used only by the audio thread, and the two
-/// values both threads share (`peaks`, `callbackCount`) are a `Mutex` and an `Atomic`.
+/// change, the buffers and `newSampleCount` are used only by the audio thread, and the values
+/// both threads share (`peaks`, `callbackCount`, `silentFrames`) are a `Mutex` and two `Atomic`s.
 nonisolated final class SpectrumAnalyzer: @unchecked Sendable {
     static let bandCount = 6
     /// Fixed-size, so copying it between threads never allocates memory.
@@ -23,6 +23,7 @@ nonisolated final class SpectrumAnalyzer: @unchecked Sendable {
     private static let hopSize = 512
     private static let silence: Float = 0.0001
 
+    private let sampleRate: Double
     private let bandBins: [Range<Int>]
     private let fftSetup: FFTSetup
     private let window = makeBuffer(fftSize)
@@ -37,8 +38,11 @@ nonisolated final class SpectrumAnalyzer: @unchecked Sendable {
 
     private let peaks = Mutex(Bands(repeating: 0))
     private let callbackCount = Atomic<Int>(0)
+    /// How many samples in a row were exactly zero, up to now.
+    private let silentFrames = Atomic<Int>(0)
 
     init(sampleRate: Double) {
+        self.sampleRate = sampleRate
         bandBins = Self.makeBandBins(sampleRate: sampleRate)
         fftSetup = vDSP_create_fftsetup(Self.log2Size, FFTRadix(kFFTRadix2))!
         vDSP_hann_window(window, vDSP_Length(Self.fftSize), Int32(vDSP_HANN_DENORM))
@@ -55,6 +59,10 @@ nonisolated final class SpectrumAnalyzer: @unchecked Sendable {
 
     /// How many times Core Audio has delivered sound. If it stops growing, the tap has stalled.
     var callbacksReceived: Int { callbackCount.load(ordering: .relaxed) }
+
+    /// How long the delivered sound has been exactly zero. Even quiet music is never that silent.
+    /// Counts sound, not time, so it stands still if Core Audio stops delivering.
+    var secondsOfSilence: Double { Double(silentFrames.load(ordering: .relaxed)) / sampleRate }
 
     /// The loudest each band has been since the last call. All zero if no sound arrived.
     func takePeaks() -> Bands {
@@ -74,6 +82,7 @@ nonisolated final class SpectrumAnalyzer: @unchecked Sendable {
         let count = mixToMono(bufferList)
         guard count > 0 else { return }
 
+        countSilence(count, delivered: frameCount(of: bufferList.pointee.mBuffers))
         addToHistory(count)
         newSampleCount += count
         guard newSampleCount >= Self.hopSize else { return }
@@ -117,6 +126,17 @@ nonisolated final class SpectrumAnalyzer: @unchecked Sendable {
 
     private func frameCount(of buffer: AudioBuffer) -> Int {
         Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * Int(buffer.mNumberChannels))
+    }
+
+    /// `delivered` can be more than the `count` samples we kept from this callback.
+    private func countSilence(_ count: Int, delivered: Int) {
+        var loudest: Float = 0
+        vDSP_maxmgv(incoming, 1, &loudest, vDSP_Length(count))
+        if loudest == 0 {
+            silentFrames.add(delivered, ordering: .relaxed)
+        } else {
+            silentFrames.store(0, ordering: .relaxed)
+        }
     }
 
     /// Slides the old samples down and puts the new ones at the end.

@@ -1,20 +1,27 @@
 import SwiftUI
 
-/// The open notch: tabs beside the camera, and the chosen page below it.
+/// The open notch: tabs and volume on each side of the camera, and the chosen page below it.
 struct ExpandedView: View {
     let model: NotchModel
 
     var body: some View {
         VStack(spacing: 0) {
-            TabBar(model: model)
-                .padding(.leading, 24)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            header
+                .padding(.horizontal, 24)
                 .frame(height: model.geometry.notchSize.height)
             page
                 .padding(.horizontal, 28)
         }
         .frame(width: NotchGeometry.openWidth)
         .foregroundStyle(.white)
+    }
+
+    private var header: some View {
+        HStack {
+            TabBar(model: model)
+            Spacer()
+            if model.tab == .music { VolumeControl() }
+        }
     }
 
     @ViewBuilder private var page: some View {

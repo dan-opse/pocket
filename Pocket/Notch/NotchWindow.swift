@@ -16,6 +16,8 @@ final class NotchWindow: NSPanel {
         hidesOnDeactivate = false
         // Without this we would not hear the pointer move while it is over the notch.
         acceptsMouseMovedEvents = true
+        // Pocket is never the active app, and tooltips are normally hidden for those.
+        allowsToolTipsWhenApplicationIsInactive = true
         // Let clicks through until the pointer is known to be on the notch.
         ignoresMouseEvents = true
         level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)

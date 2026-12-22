@@ -14,6 +14,7 @@ final class NotchModel {
     private var openedByAlert = false
     private var waitingIDs: Set<AgentSession.ID> = []
     private var pendingHover: Task<Void, Never>?
+    private var alertTimeout: Task<Void, Never>?
 
     init(services: Services, geometry: NotchGeometry) {
         self.services = services
@@ -54,6 +55,7 @@ final class NotchModel {
     func close() {
         isOpen = false
         openedByAlert = false
+        alertTimeout?.cancel()
     }
 
     /// The short waits stop the notch flashing open when the pointer only passes by.
@@ -82,11 +84,25 @@ final class NotchModel {
         let hasNewAlert = !nowWaiting.subtracting(waitingIDs).isEmpty
         waitingIDs = nowWaiting
 
-        if hasNewAlert, services.settings.openForAlerts, !isOpen {
+        if hasNewAlert, services.settings.openForAlerts {
             pickedTab = .agents
-            openedByAlert = true
-            open()
+            if !isOpen {
+                openedByAlert = true
+                open()
+            }
+            if openedByAlert { closeIfIgnored() }
         } else if nowWaiting.isEmpty, openedByAlert {
+            close()
+        }
+    }
+
+    /// Nobody may be at the Mac, and the open notch covers other windows.
+    /// The closed notch still shows that an agent is waiting.
+    private func closeIfIgnored() {
+        alertTimeout?.cancel()
+        alertTimeout = Task {
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled, openedByAlert, !pointerIsInside else { return }
             close()
         }
     }

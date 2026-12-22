@@ -33,6 +33,46 @@ private struct HoverCircleStyle: ButtonStyle {
     }
 }
 
+/// A thin bar that can be clicked or dragged. It grows a little under the pointer.
+struct ThinSlider: View {
+    /// How much is filled, from 0 to 1.
+    let fraction: Double
+    let onDrag: (Double) -> Void
+    let onRelease: () -> Void
+    @State private var isHovered = false
+    @State private var isDragging = false
+
+    var body: some View {
+        GeometryReader { box in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.2))
+                Rectangle().fill(.white.opacity(0.9))
+                    .frame(width: box.size.width * fraction)
+            }
+            .clipShape(.capsule)
+            .frame(height: isHovered || isDragging ? 7 : 5)
+            // The bar is thin, but the whole height can be grabbed.
+            .frame(maxHeight: .infinity)
+            .contentShape(.rect)
+            .gesture(drag(width: box.size.width))
+            .onHover { isHovered = $0 }
+            .animation(.easeOut(duration: 0.12), value: isHovered)
+        }
+    }
+
+    private func drag(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged {
+                isDragging = true
+                onDrag(min(max($0.location.x / width, 0), 1))
+            }
+            .onEnded { _ in
+                isDragging = false
+                onRelease()
+            }
+    }
+}
+
 /// What a page shows when it has nothing to list.
 struct EmptyPage: View {
     let symbol: String

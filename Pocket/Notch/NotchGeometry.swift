@@ -16,7 +16,13 @@ struct NotchGeometry: Equatable {
 
     init(screen: NSScreen) {
         screenFrame = screen.frame
-        notchSize = Self.housingSize(of: screen) ?? CGSize(width: 180, height: 32)
+        notchSize = Self.housingSize(of: screen) ?? CGSize(width: 180, height: Self.menuBarHeight(of: screen))
+    }
+
+    /// Keeps the pill inside the menu bar, so it does not cover the window below.
+    /// A hidden menu bar measures 0, so there is a minimum that still fits the cover and tabs.
+    private static func menuBarHeight(of screen: NSScreen) -> CGFloat {
+        min(max(screen.frame.maxY - screen.visibleFrame.maxY, 24), 40)
     }
 
     /// The built-in screen's notch if there is one, otherwise the screen with the menu bar.

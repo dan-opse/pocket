@@ -7,7 +7,6 @@ struct ProgressBar: View {
 
     /// Where the user is dragging to. While set, it replaces the real position.
     @State private var draggedTo: TimeInterval?
-    @State private var isHovered = false
 
     var body: some View {
         Group {
@@ -33,40 +32,18 @@ struct ProgressBar: View {
         return HStack(spacing: 8) {
             Text(Self.clock(position))
                 .frame(minWidth: 32, alignment: .leading)
-            bar(fraction: track.duration > 0 ? position / track.duration : 0)
+            ThinSlider(fraction: track.duration > 0 ? position / track.duration : 0) { fraction in
+                draggedTo = track.duration * fraction
+            } onRelease: {
+                // Only jump when the drag ends, so the player is not flooded with requests.
+                draggedTo.map(seek)
+                draggedTo = nil
+            }
             Text(track.duration > 0 ? "-" + Self.clock(track.duration - position) : "--:--")
                 .frame(minWidth: 32, alignment: .trailing)
         }
         .font(.system(size: 10, weight: .medium).monospacedDigit())
         .foregroundStyle(.white.opacity(0.5))
-    }
-
-    private func bar(fraction: Double) -> some View {
-        GeometryReader { box in
-            ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.2))
-                Rectangle().fill(.white.opacity(0.9))
-                    .frame(width: box.size.width * fraction)
-            }
-            .clipShape(.capsule)
-            .frame(height: isHovered || draggedTo != nil ? 7 : 5)
-            // The bar is thin, but the whole row height can be grabbed.
-            .frame(maxHeight: .infinity)
-            .contentShape(.rect)
-            .gesture(drag(width: box.size.width))
-            .onHover { isHovered = $0 }
-            .animation(.easeOut(duration: 0.12), value: isHovered)
-        }
-    }
-
-    /// Only jumps when the drag ends, so the player is not flooded with requests.
-    private func drag(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { draggedTo = track.clamped(track.duration * $0.location.x / width) }
-            .onEnded { _ in
-                draggedTo.map(seek)
-                draggedTo = nil
-            }
     }
 
     private static func clock(_ time: TimeInterval) -> String {

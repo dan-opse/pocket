@@ -1,4 +1,3 @@
-// Adapted from Isle (MIT, (c) 2026 Matthew Hamilton). See Vendor/isle-LICENSE.txt
 import SwiftUI
 
 /// Six bars that move with the music. They follow the real sound when Pocket is listening,

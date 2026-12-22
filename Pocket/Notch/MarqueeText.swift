@@ -1,4 +1,3 @@
-// Adapted from Isle (MIT, (c) 2026 Matthew Hamilton). See Vendor/isle-LICENSE.txt
 import SwiftUI
 
 /// One line of text that scrolls sideways when it is too long to fit. Short text stays still.

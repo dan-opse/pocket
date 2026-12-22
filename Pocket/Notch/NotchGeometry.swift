@@ -1,4 +1,3 @@
-// Adapted from Isle (MIT, (c) 2026 Matthew Hamilton). See Vendor/isle-LICENSE.txt
 import AppKit
 
 /// Where the notch is on the screen, and how big the window around it must be.

@@ -77,5 +77,5 @@ flowchart LR
 
 ## Credits
 
-- Pocket is inspired by, and partly adapted from, [Isle](https://github.com/matthewhamilton3141/isle) by Matthew Hamilton (MIT). See `Vendor/isle-LICENSE.txt`. Files with substantial reused code say so at the top.
+- Pocket is inspired by, and partly adapted from, [Isle](https://github.com/matthewhamilton3141/isle) by Matthew Hamilton (MIT). See `Vendor/isle-LICENSE.txt`.
 - [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3-Clause). See `Vendor/mediaremote-adapter/mediaremote-adapter-LICENSE.txt`.

@@ -1,4 +1,3 @@
-// Adapted from Isle (MIT, (c) 2026 Matthew Hamilton). See Vendor/isle-LICENSE.txt
 import AppKit
 
 /// Owns the notch window: puts it on the right screen and connects it to the pointer and the services.

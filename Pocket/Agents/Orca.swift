@@ -32,6 +32,24 @@ nonisolated enum Orca {
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) { await AppWindow.bringForward(url) }
     }
 
+    /// Refuses if something is already typed at the prompt, as a message would be added to it and both sent.
+    @concurrent static func requireEmptyPrompt(_ terminal: String) async throws {
+        guard let data = run(["terminal", "read", "--terminal", terminal, "--screen", "--json"]) else {
+            throw AgentError.orcaRefused
+        }
+        guard try !hasDraft(data) else { throw SendError.draft }
+    }
+
+    /// Reads Orca's answer about a screen, which leaves the draft out when there is none.
+    static func hasDraft(_ reply: Data) throws -> Bool {
+        struct Reply: Decodable {
+            struct Result: Decodable { var terminal: Screen }
+            struct Screen: Decodable { var draft: String? }
+            var result: Result
+        }
+        return try JSONDecoder().decode(Reply.self, from: reply).result.terminal.draft?.isEmpty == false
+    }
+
     /// Types the text and presses Return.
     @concurrent static func type(_ text: String, into terminal: String) async throws {
         // One word, so that text starting with a dash isn't taken for an option.
@@ -82,5 +100,20 @@ nonisolated enum AppWindow {
         let options = NSWorkspace.OpenConfiguration()
         options.activates = true
         _ = try? await NSWorkspace.shared.openApplication(at: app, configuration: options)
+    }
+}
+
+/// Why a message wasn't typed.
+nonisolated enum SendError: LocalizedError {
+    case gone
+    case notInFront
+    case draft
+
+    var errorDescription: String? {
+        switch self {
+        case .gone: "This agent has closed, so nothing was sent."
+        case .notInFront: "This agent is paused or something else is using its terminal, so nothing was sent."
+        case .draft: "There is unsent text in this agent's prompt. Send or clear it there first."
+        }
     }
 }

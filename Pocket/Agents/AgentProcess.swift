@@ -10,23 +10,51 @@ nonisolated struct AgentProcess: Equatable, Sendable {
     /// The agent that started this one, going up as far as possible. Its own pid if none did.
     /// Gemini and Codex start copies of themselves, and one agent can call another.
     var topPid: pid_t
+    /// The Orca terminal it runs in, if it does.
+    var terminal: String? = nil
+
+    /// What can't change while a program runs, kept so each one is only asked once.
+    struct Facts {
+        var startedAt: Date
+        var name: String
+        var kind: AgentKind?
+        var terminal: String?
+    }
 
     /// Finds every agent that has a terminal. Desktop apps' helpers and background services have none.
-    static func all() -> [AgentProcess] {
+    static func all(known: inout [pid_t: Facts]) -> [AgentProcess] {
         let everything = ProcessList.all()
         let parents = Dictionary(everything.map { ($0.pid, $0.parent) }, uniquingKeysWith: { first, _ in first })
         var kinds: [pid_t: AgentKind] = [:]
+        var facts: [pid_t: Facts] = [:]
         for process in everything where process.hasTerminal {
-            kinds[process.pid] = kind(ofArguments: ProcessList.arguments(of: process.pid))
+            var fact = known[process.pid]
+            if fact?.startedAt != process.startedAt || fact?.name != process.name {
+                let arguments = ProcessList.arguments(of: process.pid)
+                // Nothing to read means it is just starting or ending, so ask again next time.
+                guard !arguments.isEmpty else { continue }
+                let kind = kind(ofArguments: arguments)
+                fact = Facts(
+                    startedAt: process.startedAt, name: process.name, kind: kind,
+                    terminal: kind == nil ? nil : Orca.terminal(of: process.pid)
+                )
+            }
+            facts[process.pid] = fact
+            kinds[process.pid] = fact?.kind
         }
+        known = facts
         return everything.compactMap { process in
             guard let kind = kinds[process.pid] else { return nil }
+            let top = topAgent(above: process.pid, parents: parents, kinds: kinds)
             return AgentProcess(
                 pid: process.pid,
                 kind: kind,
                 folder: ProcessList.folder(of: process.pid),
                 startedAt: process.startedAt,
-                topPid: topAgent(above: process.pid, parents: parents, kinds: kinds)
+                topPid: top,
+                // An agent started by a different one only inherited that one's terminal id. A program
+                // starting a copy of itself, as Codex and Gemini do, is still the one in the tab.
+                terminal: top == process.pid || kinds[top] == kind ? facts[process.pid]?.terminal : nil
             )
         }
     }

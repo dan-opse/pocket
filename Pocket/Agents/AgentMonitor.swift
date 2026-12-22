@@ -11,7 +11,16 @@ final class AgentMonitor {
     @ObservationIgnored private let requests: URL
     /// Tells the hook that Pocket is open, so it is worth waiting for an answer.
     @ObservationIgnored private let openMarker: URL
-    @ObservationIgnored private var watcher: FolderWatcher?
+    /// Claude Code's own list of open sessions. A file appears there when one starts.
+    @ObservationIgnored private let claudeSessions: URL
+    @ObservationIgnored private var watchers: [FolderWatcher] = []
+    @ObservationIgnored private var exitWatchers: [pid_t: ExitWatcher] = [:]
+    /// Asks for another look. Nil while stopped.
+    @ObservationIgnored private var lookSoon: (@Sendable () -> Void)?
+    /// True while the Agents page is on screen, which is when names matter.
+    @ObservationIgnored var isShown = false {
+        didSet { if isShown, !oldValue { refreshTabNames(ifOlderThan: 5) } }
+    }
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     /// Everything found last time, including what the user dismissed.
     @ObservationIgnored private var found: [AgentSession] = []
@@ -19,8 +28,9 @@ final class AgentMonitor {
     @ObservationIgnored private var dismissed: [String: Date] = [:]
     /// Requests answered here, hidden until the hook has passed the answer on.
     @ObservationIgnored private var answered: Set<AgentRequest.ID> = []
-    /// Orca's tab names by terminal, and when they were last asked for.
+    /// Orca's tab names by terminal, the terminals it has been asked about, and when.
     @ObservationIgnored private var tabNames: [String: String] = [:]
+    @ObservationIgnored private var namedTerminals: Set<String> = []
     @ObservationIgnored private var namesAskedAt = Date.distantPast
     @ObservationIgnored private var namesTask: Task<Void, Never>?
 
@@ -31,6 +41,7 @@ final class AgentMonitor {
         folder = home.appending(path: ".pocket/sessions")
         requests = home.appending(path: ".pocket/requests")
         openMarker = home.appending(path: ".pocket/answering")
+        claudeSessions = home.appending(path: ".claude/sessions")
     }
 
     func start() {
@@ -39,30 +50,46 @@ final class AgentMonitor {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? "\(getpid())\n".write(to: openMarker, atomically: true, encoding: .utf8)
 
-        // Both reasons to look go through one queue. Extra ones that arrive during a look become a single next look.
+        // The hook does this too, and also keeps it to you alone.
+        try? FileManager.default.createDirectory(
+            at: requests, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
+        )
+
+        // Every reason to look goes through one queue. Extra ones that arrive during a look become a single next look.
         let (looks, queue) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
-        watcher = FolderWatcher(folder) { queue.yield() }
-        let everyFewSeconds = Task {
+        let lookSoon: @Sendable () -> Void = { queue.yield() }
+        self.lookSoon = lookSoon
+        watchers = [folder, requests, claudeSessions].compactMap { FolderWatcher($0, onChange: lookSoon) }
+        // Changes above and agents quitting are heard at once. This finds the rest, such as
+        // an agent without a hook starting. The tolerance lets macOS wake us along with others.
+        let nowAndThen = Task {
             while !Task.isCancelled {
                 queue.yield()
-                try? await Task.sleep(for: .seconds(3))
+                try? await Task.sleep(for: .seconds(4), tolerance: .seconds(1))
             }
         }
         let looking = Task { [weak self, folder, requests] in
+            var known: [pid_t: AgentProcess.Facts] = [:]
             for await _ in looks {
-                let found = await Self.look(in: folder, requests: requests)
+                let (found, facts) = await Self.look(in: folder, requests: requests, known: known)
                 guard !Task.isCancelled else { return }
+                known = facts
                 self?.update(found)
-                self?.refreshTabNames()
+                self?.refreshTabNames(ifOlderThan: 30)
+                // Busy agents write many notes. This looks at most a few times a second.
+                try? await Task.sleep(for: .milliseconds(250))
             }
         }
-        tasks = [everyFewSeconds, looking]
+        tasks = [nowAndThen, looking]
     }
 
     func stop() {
         tasks.forEach { $0.cancel() }
         tasks = []
-        watcher = nil
+        watchers = []
+        exitWatchers = [:]
+        lookSoon = nil
+        namedTerminals = []
         namesTask?.cancel()
         namesTask = nil
         namesAskedAt = .distantPast
@@ -99,10 +126,19 @@ final class AgentMonitor {
     /// pressing Return would answer that question instead, so this checks again right before.
     func send(_ message: String, to session: AgentSession) async throws {
         guard let terminal = session.terminal else { throw AgentError.noTerminal }
+        try await Orca.requireEmptyPrompt(terminal)
+        // Checked after that, as asking Orca takes a moment.
+        try Self.requireInFront(session)
         guard Self.isResting(session), found.first(where: { $0.id == session.id })?.state != .needsApproval else {
             throw AgentError.busy
         }
         try await Orca.type(message, into: terminal)
+    }
+
+    /// Text typed for an agent that has quit or is paused would reach the shell, which would run it.
+    static func requireInFront(_ session: AgentSession) throws {
+        guard let now = ProcessList.entry(for: session.pid), now.startedAt == session.startedAt else { throw SendError.gone }
+        guard !now.isStopped, now.isInFront else { throw SendError.notInFront }
     }
 
     private static func isResting(_ session: AgentSession) -> Bool {
@@ -113,24 +149,34 @@ final class AgentMonitor {
     // MARK: Looking
 
     /// Runs away from the main thread, so the notch never stutters.
-    @concurrent private static func look(in folder: URL, requests: URL) async -> [AgentSession] {
+    @concurrent private static func look(
+        in folder: URL, requests: URL, known: [pid_t: AgentProcess.Facts]
+    ) async -> ([AgentSession], [pid_t: AgentProcess.Facts]) {
         // Notes first: a program that starts in between is then listed as open, never missed.
         let notes = SessionNote.readAll(in: folder)
         let open = AgentRequest.readAll(in: requests)
-        return SessionMerger.merge(notes: notes, processes: AgentProcess.all(), now: .now).map { session in
+        var known = known
+        let processes = AgentProcess.all(known: &known)
+        let byPid = Dictionary(processes.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
+        let sessions = SessionMerger.merge(notes: notes, processes: processes, now: .now).map { session in
             var session = session
-            session.terminal = Orca.terminal(of: session.pid)
+            // A background service has no terminal of its own, whatever its environment says.
+            session.terminal = byPid[session.pid]?.terminal
+            session.startedAt = byPid[session.pid]?.startedAt
             if session.kind == .claude { session.title = ClaudeSessionFile.read(pid: session.pid)?.name }
             if session.state == .needsApproval { session.request = open.first { $0.sessionID == session.id } }
             return session
         }
+        return (sessions, known)
     }
 
-    /// Asks Orca now and then, as each time costs a little power. Sooner if a new tab has appeared.
-    private func refreshTabNames() {
-        let terminals = found.compactMap(\.terminal)
-        let hasNew = terminals.contains { tabNames[$0] == nil }
-        guard !terminals.isEmpty, namesTask == nil, -namesAskedAt.timeIntervalSinceNow > (hasNew ? 10 : 30) else { return }
+    /// Asking Orca costs far more than a look, so it happens only for a new tab,
+    /// or now and then while the names are on screen.
+    private func refreshTabNames(ifOlderThan age: TimeInterval) {
+        let terminals = Set(found.compactMap(\.terminal))
+        let hasNew = !terminals.isSubset(of: namedTerminals)
+        guard !terminals.isEmpty, namesTask == nil, hasNew || isShown,
+              -namesAskedAt.timeIntervalSinceNow > (hasNew ? 10 : age) else { return }
         namesAskedAt = .now
         namesTask = Task {
             let names = await Orca.tabNames()
@@ -138,6 +184,7 @@ final class AgentMonitor {
             namesTask = nil
             guard let names else { return }
             tabNames = names
+            namedTerminals = terminals
             publish()
         }
     }
@@ -148,7 +195,16 @@ final class AgentMonitor {
         let ids = Set(found.map(\.id))
         dismissed = dismissed.filter { ids.contains($0.key) }
         answered.formIntersection(found.compactMap(\.request?.id))
+        watchExits(of: Set(found.map(\.pid)))
         publish()
+    }
+
+    /// So a closed agent leaves the list at once.
+    private func watchExits(of pids: Set<pid_t>) {
+        guard let lookSoon else { return }
+        exitWatchers = Dictionary(uniqueKeysWithValues: pids.filter { $0 > 0 }.map { pid in
+            (pid, exitWatchers[pid] ?? ExitWatcher(pid, onExit: lookSoon))
+        })
     }
 
     /// Views redraw on every assignment, so only assign when something is different.

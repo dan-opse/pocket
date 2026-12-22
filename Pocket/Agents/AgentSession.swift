@@ -73,6 +73,8 @@ nonisolated struct AgentSession: Identifiable, Equatable {
     var detail: String?
     var updatedAt: Date
     var pid: pid_t = 0
+    /// When its program started, to tell it from a later one given the same number.
+    var startedAt: Date?
     /// Its tab's name in Orca, or the name Claude gave the chat.
     var title: String?
     /// The Orca terminal it runs in, if it does.

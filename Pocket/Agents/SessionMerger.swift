@@ -11,7 +11,8 @@ nonisolated enum SessionMerger {
         let open = processes.filter { process in
             process.topPid == process.pid && !hooked.contains { covers($0, process, byPid) }
         }
-        let windows = Set(processes.map { Window(kind: $0.kind, folder: $0.folder) })
+        // Working out real paths costs a little, and only noted sessions need them.
+        let windows = hooked.isEmpty ? [] : Set(processes.map { Window(kind: $0.kind, folder: $0.folder) })
         let noted = hooked.compactMap { note in
             let session = session(from: note, byPid[note.pid], now: now)
             // A background service outlives its windows, so a resting session may have nothing left on screen.

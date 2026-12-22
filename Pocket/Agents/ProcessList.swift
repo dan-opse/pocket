@@ -8,14 +8,23 @@ nonisolated enum ProcessList {
         var parent: pid_t
         var hasTerminal: Bool
         var startedAt: Date
+        /// The program's short name. It changes when a shell hands its process over to another program.
+        var name: String
+        /// Paused, such as with Control-Z.
+        var isStopped: Bool
+        /// Whether what is typed in its terminal goes to it, and not to the shell or another program.
+        var isInFront: Bool
 
         init(_ info: kinfo_proc) {
             pid = info.kp_proc.p_pid
             parent = info.kp_eproc.e_ppid
             // macOS uses -1 for "no terminal".
             hasTerminal = info.kp_eproc.e_tdev != -1
+            isStopped = info.kp_proc.p_stat == SSTOP
+            isInFront = hasTerminal && info.kp_eproc.e_tpgid == info.kp_eproc.e_pgid
             let start = info.kp_proc.p_starttime
             startedAt = Date(timeIntervalSince1970: Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000)
+            name = withUnsafeBytes(of: info.kp_proc.p_comm) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         }
     }
 

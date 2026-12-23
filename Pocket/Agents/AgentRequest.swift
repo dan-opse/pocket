@@ -39,7 +39,10 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
         )) ?? []
         let requests = files.compactMap { file -> (AgentRequest, Date)? in
             // The question, the same while it is being written, and your answer.
-            guard ["json", "new", "answer"].contains(file.pathExtension) else { return nil }
+            guard ["json", "new", "answer"].contains(file.pathExtension) else {
+                removeIfForgotten(file)
+                return nil
+            }
             guard isScriptWaiting(file.deletingPathExtension().lastPathComponent) else {
                 try? FileManager.default.removeItem(at: file)
                 return nil
@@ -48,6 +51,15 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
             return (request, (try? file.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .now)
         }
         return requests.sorted { $0.1 < $1.1 }.map(\.0)
+    }
+
+    /// The script marks requests answered here, and clears the marks itself unless its agent was stopped by force.
+    private static func removeIfForgotten(_ file: URL) {
+        guard file.pathExtension == "passed",
+              let made = try? file.resourceValues(forKeys: [.creationDateKey]).creationDate,
+              made.timeIntervalSinceNow < -86_400
+        else { return }
+        try? FileManager.default.removeItem(at: file)
     }
 
     init?(file: URL) {

@@ -143,19 +143,32 @@ input_checksum() {
 }
 
 # Ends the waits this event shows are over, by deleting their requests. True if there were any.
+# Claude gives requests no id. So if several ask exactly the same and one is answered in the terminal, it
+# can't be known which. Then all of them leave the notch, and is_unclear says some are still waiting.
 end_requests() {
-    local file ended=1
-    has_open_request || return
+    local file ended=1 matching waiting=0
+    is_unclear=
+    set -- "$folder_of_requests/$name".*
+    [ -e "$1" ] || return
     case "$event_name:$state" in
-        UserPromptSubmit:* | *:failed | *:idle | *:remove) set -- "$folder_of_requests/$name".*.json ;;
+        UserPromptSubmit:* | *:failed | *:idle | *:remove) matching="$folder_of_requests/$name" ;;
         # A helper agent in the background can still be waiting when the main one stops.
-        PostToolBatch:* | Stop:*) set -- "$(agent_requests)".*.json ;;
+        PostToolBatch:* | Stop:*) matching=$(agent_requests) ;;
         PostToolUse:* | PostToolUseFailure:*)
-            set -- "$(agent_requests).$(input_checksum)".*.json
-            set -- "$1" ;; # One use of a tool ends one wait, even if two ask the same.
+            matching="$(agent_requests).$(input_checksum)"
+            # The one answered in the notch has ended, and its request has already gone. Leave the others.
+            for file in "$matching".*.passed; do
+                [ -f "$file" ] && rm -f "$file" && return
+            done
+            for file in "$matching".*.json; do
+                file=${file%.json}
+                kill -0 "${file##*.}" && waiting=$((waiting + 1))
+            done
+            [ "$waiting" -gt 1 ] && is_unclear=1 ;;
         *) return 1 ;;
     esac
-    for file in "$@"; do
+    rm -f "$matching".*.passed
+    for file in "$matching".*.json; do
         [ -f "$file" ] && rm -f "$file" && ended=0
     done
     return "$ended"
@@ -195,6 +208,8 @@ ask_in_notch() {
             # The note already says so if another question is still open.
             state=working
             has_open_request || save_note
+            # Says this one was answered here, for when Claude reports that its tool has run.
+            : > "$request.passed"
             cat "$request.answer" >&3
             return
         fi
@@ -234,6 +249,11 @@ main() {
     if [ "$event_name" != PermissionRequest ]; then
         end_requests
         local has_ended=$?
+        if [ -n "$is_unclear" ]; then
+            state=needs_approval
+            save_note
+            return
+        fi
         # Other questions may still be open, and then the note already says so.
         has_open_request && return
         case "$has_ended:$state" in

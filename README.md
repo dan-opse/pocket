@@ -17,15 +17,29 @@ It is a personal project, built to be used every day and to learn Swift and Swif
 
 **Planned:** a file converter (drop a file on the notch and pick an output type). It is not built yet.
 
+## Download
+
+Get the latest `.dmg` from the [Releases page](https://github.com/dan-opse/pocket/releases), open it and drag Pocket to Applications. It needs macOS 26 or later, on Apple silicon or Intel. It has only been tried on macOS 27.2 with Apple silicon. Macs without a notch get a small black pill at the top of the screen instead.
+
+**The first time you open it,** macOS says it can't check Pocket, because the app is not registered with Apple (that needs a paid developer account). To allow it:
+
+1. Open Pocket once and close the warning.
+2. Go to System Settings, Privacy & Security, and scroll down to Security.
+3. Click **Open Anyway** next to Pocket, and confirm.
+
+After an update, macOS may ask for this and for audio permission again.
+
+**To remove it,** first press Remove for each agent in Pocket's settings, then quit Pocket and delete the app. You can also delete the `~/.pocket` folder.
+
 ## Build and run
 
-You need macOS 27.2 and Xcode 27.
+You need macOS 26 or later and Xcode 27.
 
 ```bash
 scripts/dev.sh
 ```
 
-This builds Pocket, opens it, and rebuilds each time you save a file. Press Ctrl+C to stop. You can also open `Pocket.xcodeproj` in Xcode and press Run. To only check that it compiles, run `scripts/check.sh`.
+This builds Pocket, opens it, and rebuilds each time you save a file. Press Ctrl+C to stop. You can also open `Pocket.xcodeproj` in Xcode and press Run. To only check that it compiles, run `scripts/check.sh`. To make a `.dmg` for other people, run `scripts/release.sh`.
 
 Pocket has no Dock icon. Look for the tray icon in the menu bar to open Settings or quit.
 

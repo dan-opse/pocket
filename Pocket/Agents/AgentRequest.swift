@@ -41,7 +41,7 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
         )) ?? []
         let requests = files.compactMap { file -> (AgentRequest, Date)? in
             // Anything else in here isn't Pocket's, so it is never touched.
-            guard isFromScript(file) else { return nil }
+            guard isFromScript(file) || file.pathExtension == "left" else { return nil }
             // The question, the same while it is being written, and your answer.
             guard ["json", "new", "answer"].contains(file.pathExtension) else {
                 removeIfForgotten(file)
@@ -68,7 +68,7 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
 
     /// The script marks requests answered here, and clears the marks itself unless its agent was stopped by force.
     private static func removeIfForgotten(_ file: URL) {
-        guard file.pathExtension == "passed",
+        guard ["passed", "left"].contains(file.pathExtension),
               let made = try? file.resourceValues(forKeys: [.creationDateKey]).creationDate,
               made.timeIntervalSinceNow < -86_400
         else { return }

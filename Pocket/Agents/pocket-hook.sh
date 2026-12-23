@@ -144,9 +144,10 @@ input_checksum() {
 
 # Ends the waits this event shows are over, by deleting their requests. True if there were any.
 # Claude gives requests no id. So if several ask exactly the same and one is answered in the terminal, it
-# can't be known which. Then all of them leave the notch, and is_unclear says some are still waiting.
+# can't be known which. Then all of them leave the notch, is_unclear is set, and a file ending in .left
+# counts how many are still waiting in the terminal.
 end_requests() {
-    local file ended=1 matching waiting=0
+    local file ended=1 matching waiting=0 left
     is_unclear=
     set -- "$folder_of_requests/$name".*
     [ -e "$1" ] || return
@@ -160,6 +161,10 @@ end_requests() {
             for file in "$matching".*.passed; do
                 [ -f "$file" ] && rm -f "$file" && return
             done
+            if read -r left < "$matching.left"; then
+                if [ "$left" -gt 1 ]; then echo $((left - 1)) > "$matching.left"; else rm -f "$matching.left"; fi
+                return 0
+            fi
             for file in "$matching".*.json; do
                 file=${file%.json}
                 kill -0 "${file##*.}" && waiting=$((waiting + 1))
@@ -167,11 +172,18 @@ end_requests() {
             [ "$waiting" -gt 1 ] && is_unclear=1 ;;
         *) return 1 ;;
     esac
-    rm -f "$matching".*.passed
+    rm -f "$matching".*.passed "$matching".*.left
+    [ -n "$is_unclear" ] && echo $((waiting - 1)) > "$matching.left"
     for file in "$matching".*.json; do
         [ -f "$file" ] && rm -f "$file" && ended=0
     done
     return "$ended"
+}
+
+# True if identical requests are still waiting in the terminal.
+has_some_left() {
+    set -- "$folder_of_requests/$name".*.left
+    [ -f "$1" ]
 }
 
 # True while Pocket is open. It keeps its process id in this file.
@@ -256,6 +268,7 @@ main() {
         fi
         # Other questions may still be open, and then the note already says so.
         has_open_request && return
+        has_some_left && return
         case "$has_ended:$state" in
             0:* | *:failed | *:idle | *:remove) ;;
             *) should_keep_note && return ;;

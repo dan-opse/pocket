@@ -39,10 +39,10 @@ final class NotchModel {
     var sessions: [AgentSession] { services.settings.showAgents ? services.agents.sessions : [] }
 
     var openedSession: AgentSession? { sessions.first { $0.id == openedSessionID } }
-    /// The agent that is stuck without you: the one being looked at if it is, or else the most urgent.
+    /// The most urgent agent that is stuck without you. While you look at one agent, only that one counts,
+    /// so that a button for another doesn't sit above it.
     var sessionToAttend: AgentSession? {
-        let stuck = sessions.filter { [.needsApproval, .failed].contains($0.state) }
-        return stuck.first { $0.id == openedSessionID } ?? stuck.first
+        (openedSession.map { [$0] } ?? sessions).first { [.needsApproval, .failed].contains($0.state) }
     }
 
     var collapsed: CollapsedContent {
@@ -94,6 +94,8 @@ final class NotchModel {
         if !isHere, missedAlert {
             missedAlert = false
             if services.settings.openForAlerts, !waitingIDs.isEmpty {
+                // From here on it counts as opened by the alert, so it moves on to the question and closes by itself.
+                openedByAlert = true
                 showAlert()
                 return checkForAlerts(in: sessions)
             }

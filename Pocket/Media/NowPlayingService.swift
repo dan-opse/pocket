@@ -45,7 +45,9 @@ final class NowPlayingService {
     func previous() { AdapterProcess.send(.previous) }
 
     func seek(to position: TimeInterval) {
-        changeClock { track, _ in track.elapsed = min(max(position, 0), track.duration) }
+        guard let duration = track?.duration else { return }
+        let position = min(max(position, 0), duration)
+        changeClock { track, _ in track.elapsed = position }
         AdapterProcess.send(.seek(position))
     }
 

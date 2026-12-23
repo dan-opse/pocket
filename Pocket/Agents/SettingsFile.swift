@@ -21,8 +21,10 @@ enum HookError: LocalizedError {
 /// One of an agent's own settings files. Every change is backed up first and saved in one step.
 struct SettingsFile {
     let url: URL
+    private let isLinked: Bool
 
     init(_ url: URL) {
+        isLinked = (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil
         // Some people keep the real file elsewhere and link to it. Edit the real one, keep the link.
         self.url = url.resolvingSymlinksInPath()
     }
@@ -101,7 +103,9 @@ struct SettingsFile {
     }
 
     /// Takes the file away if nothing is left in it. It becomes a backup, for the same reason as above.
+    /// A linked file stays, or the link would lead nowhere.
     func removeIfEmpty() throws {
+        guard !isLinked else { return }
         guard try contents() != nil, try read() == .object([]) else { return }
         let backup = backupFile()
         guard renamex_np(url.path, backup.path, UInt32(RENAME_EXCL)) == 0 else { throw CocoaError(.fileWriteUnknown) }

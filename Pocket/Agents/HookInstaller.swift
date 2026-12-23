@@ -71,7 +71,7 @@ struct HookInstaller {
         let files = FileManager.default
         guard exists(installed), let source = resources?.appending(path: name),
               !files.contentsEqual(atPath: source.path, andPath: installed.path),
-              files.contentsEqual(atPath: lastInstalled(name).path, andPath: installed.path)
+              [lastInstalled(name), oldLastInstalled(name)].contains(where: { files.contentsEqual(atPath: $0.path, andPath: installed.path) })
         else { return }
         try? copyResource(name, to: installed, permissions: permissions)
     }
@@ -95,14 +95,18 @@ struct HookInstaller {
             try new.write(to: file, options: .atomic)
             try files.setAttributes([.posixPermissions: permissions], ofItemAtPath: file.path)
         }
+        try? files.removeItem(at: oldLastInstalled(name))
     }
 
     /// A copy of what Pocket last installed, to tell an older version of its file from one you changed.
-    private func lastInstalled(_ name: String) -> URL { home.appending(path: ".pocket/installed/\(name)") }
+    private func lastInstalled(_ name: String) -> URL { home.appending(path: ".pocket/last-installed/\(name)") }
+
+    /// Where versions before 0.2.0 kept that copy. Without it they leave the newer file alone, if one is opened again.
+    private func oldLastInstalled(_ name: String) -> URL { home.appending(path: ".pocket/installed/\(name)") }
 
     private func backUpIfEdited(_ file: URL, _ name: String) throws {
         let files = FileManager.default
-        let known = [lastInstalled(name), resources?.appending(path: name)].compactMap { $0?.path }
+        let known = [lastInstalled(name), oldLastInstalled(name), resources?.appending(path: name)].compactMap { $0?.path }
         guard exists(file), !known.contains(where: { files.contentsEqual(atPath: $0, andPath: file.path) }) else { return }
         try SettingsFile(file).backUp()
     }

@@ -29,7 +29,7 @@ OUT="$PWD/build/release"
 if [ -n "$NOTES" ]; then
     [ -f "$NOTES" ] || { echo "No such release notes file: $NOTES"; exit 1; }
     # -ef compares the folders themselves, as one can be written in several ways.
-    folder=$(cd "$(dirname "$NOTES")" && pwd -P)
+    folder=$(dirname "$(realpath "$NOTES")")
     while [ "$folder" != / ]; do
         [ "$folder" -ef "$OUT" ] && { echo "Move the release notes out of build/release first, as that folder is emptied."; exit 1; }
         folder=$(dirname "$folder")

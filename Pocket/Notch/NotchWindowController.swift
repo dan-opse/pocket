@@ -102,15 +102,17 @@ final class NotchWindowController {
     private func updatePointer() {
         guard let model, let window else { return }
         let point = NSEvent.mouseLocation
-        var shape = model.geometry.frame(for: model.layout)
-        // At the very top of the screen the pointer sits just above the frame.
-        shape.size.height += 2
+        let drawn = model.geometry.frame(for: model.layout)
+        var shape = drawn
+        // At the very top of the screen the pointer sits exactly on the frame's edge, which counts as outside.
+        // Less than a point, as another display may start right above.
+        shape.size.height += 0.5
 
         let hoverArea = model.isOpen ? shape.insetBy(dx: -Self.hoverMargin, dy: -Self.hoverMargin) : shape
         // A little wider than the notch, so a pointer arriving right on its edge is not missed.
         let isNear = shape.insetBy(dx: -Self.hoverMargin, dy: -Self.hoverMargin).contains(point)
         // Only the drawn shape, so that clicks beside it still reach the app underneath.
-        pointer.watch(shape, below: window)
+        pointer.watch(drawn, below: window)
         // Mouse moves are only followed around the notch, so Pocket sleeps while you work elsewhere.
         pointer.follow(isNear || pointerWasNear)
 

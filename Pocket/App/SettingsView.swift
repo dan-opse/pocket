@@ -34,7 +34,7 @@ struct SettingsView: View {
 
     @ViewBuilder private var content: some View {
         switch page {
-        case .general: GeneralSettings(settings: services.settings)
+        case .general: GeneralSettings(services: services)
         case .music: MusicSettings(services: services)
         case .agents: AgentSettings(settings: services.settings, installer: installer)
         }
@@ -42,11 +42,12 @@ struct SettingsView: View {
 }
 
 private struct GeneralSettings: View {
-    let settings: AppSettings
+    let services: Services
 
     var body: some View {
-        Section { ScreenPicker(settings: settings) }
+        Section { ScreenPicker(settings: services.settings) }
         Section { LoginItemRow() }
+        Section("Updates") { UpdateRows(updater: services.updater) }
     }
 }
 

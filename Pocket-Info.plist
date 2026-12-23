@@ -6,5 +6,17 @@
 	<true/>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Pocket listens to your music player so the waveform can move with the music. Nothing is recorded or saved.</string>
+	<key>SUFeedURL</key>
+	<string>https://github.com/dan-opse/pocket/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>3ahpYta90oq/bXuDSjPNtV2lo5V3Jgtnp/gXfN4R8E8=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<false/>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
 </dict>
 </plist>

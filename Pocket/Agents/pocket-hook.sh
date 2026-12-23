@@ -217,9 +217,9 @@ ask_in_notch() {
     # Stop just before Claude's own limit of an hour.
     while [ "$SECONDS" -lt 3590 ] && [ -f "$request.json" ] && pocket_is_open && kill -0 "$agent"; do
         if [ -f "$request.answer" ]; then
-            # The note already says so if another question is still open.
+            # The note already says so if another question is still open, here or in the terminal.
             state=working
-            has_open_request || save_note
+            has_open_request || has_some_left || save_note
             # Says this one was answered here, for when Claude reports that its tool has run.
             : > "$request.passed"
             cat "$request.answer" >&3

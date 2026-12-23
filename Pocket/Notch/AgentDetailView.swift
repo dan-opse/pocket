@@ -108,10 +108,17 @@ private struct PermissionView: View {
             Text(request.tool == "ExitPlanMode" ? "Go ahead with this plan?" : "Allow \(request.tool)?")
                 .fontWeight(.semibold)
             ScrollView {
-                Text(request.details)
-                    .font(.system(size: 11, design: .monospaced))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
+                Group {
+                    if request.tool == "ExitPlanMode" {
+                        MarkdownView(source: request.details)
+                    } else {
+                        // Commands and files are shown exactly as they are.
+                        Text(request.details)
+                            .font(.system(size: 11, design: .monospaced))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(8)
             }
             .background(.white.opacity(0.08), in: .rect(cornerRadius: 8))
             HStack(spacing: 8) {
@@ -257,8 +264,8 @@ private struct ChatView: View {
         VStack(alignment: .leading, spacing: 8) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    if let prompt = preview?.prompt { line("You asked", prompt, limit: 3) }
-                    if let reply = preview?.reply { line("\(session.kind.name) said", reply) }
+                    if let prompt = preview?.prompt { asked(prompt) }
+                    if let reply = preview?.reply { said(reply) }
                     if preview?.prompt == nil, preview?.reply == nil {
                         Text(session.kind == .claude ? "Nothing said yet." : "Chat previews only work for Claude so far.")
                             .foregroundStyle(.white.opacity(0.5))
@@ -293,11 +300,22 @@ private struct ChatView: View {
         Text(text).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
     }
 
-    private func line(_ who: String, _ text: String, limit: Int? = nil) -> some View {
+    private func asked(_ prompt: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(who).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
-            Text(text).foregroundStyle(.white.opacity(0.9)).lineLimit(limit)
+            speaker("You asked")
+            Text(prompt).foregroundStyle(.white.opacity(0.9)).lineLimit(3)
         }
+    }
+
+    private func said(_ reply: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            speaker("\(session.kind.name) said")
+            MarkdownView(source: reply).foregroundStyle(.white.opacity(0.9))
+        }
+    }
+
+    private func speaker(_ name: String) -> some View {
+        Text(name).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
     }
 
     private func submit() {

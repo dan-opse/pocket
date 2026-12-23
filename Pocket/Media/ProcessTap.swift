@@ -16,8 +16,8 @@ nonisolated struct TappedApp: Equatable {
         if id == appID || id.hasPrefix(appID + ".helper") { return true }
         // Safari and every app that shows web pages play sound from a helper with this same name.
         guard id == "com.apple.webkit.gpu", let helper = try? process.pid else { return false }
-        guard let owner = ResponsibleApp.bundleID(of: helper) else { return appID == "com.apple.safari" }
-        return owner.lowercased() == appID
+        // Not knowing whose it is means not listening. The waveform then makes up its movement.
+        return ResponsibleApp.bundleID(of: helper)?.lowercased() == appID
     }
 }
 

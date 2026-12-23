@@ -32,10 +32,7 @@ struct CollapsedView: View {
                     .frame(width: CollapsedContent.waveformWidth, height: 16)
             }
         } else if let session = content.session {
-            Circle()
-                .fill(session.kind.color)
-                .frame(width: 8, height: 8)
-                .frame(width: CollapsedContent.glyphSize)
+            AgentIcon(kind: session.kind, size: CollapsedContent.glyphSize)
         }
     }
 

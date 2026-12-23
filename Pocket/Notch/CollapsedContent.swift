@@ -13,7 +13,7 @@ struct CollapsedContent: Equatable {
     static let cameraGap: CGFloat = 8
     static let outerPadding: CGFloat = 13
 
-    /// Left: the cover and waveform, or the agent's color dot when there is no music.
+    /// Left: the cover and waveform, or the agent's logo when there is no music.
     var leftWidth: CGFloat {
         if hasMusic { return Self.sideWidth([Self.coverSize, Self.waveformWidth]) }
         return Self.sideWidth(session == nil ? [] : [Self.glyphSize])

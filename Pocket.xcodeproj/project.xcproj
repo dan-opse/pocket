@@ -34,7 +34,7 @@
           "kind": "script",
           "name": "Copy now-playing adapter and licences",
           "shell": "/bin/sh",
-          "script": "ditto \"$SRCROOT/Vendor/mediaremote-adapter\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/mediaremote-adapter\"\ncp \"$SRCROOT/Vendor/isle-LICENSE.txt\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/\"\n",
+          "script": "ditto \"$SRCROOT/Vendor/mediaremote-adapter\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/mediaremote-adapter\"\ncp \"$SRCROOT/Vendor/isle-LICENSE.txt\" \"$SRCROOT/Vendor/lobe-icons-LICENSE.txt\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/\"\n",
         },
       ],
       "build-settings": {

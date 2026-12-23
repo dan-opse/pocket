@@ -27,9 +27,7 @@ struct AgentDetailView: View {
     private var header: some View {
         HStack(spacing: 6) {
             IconButton(label: "All agents", symbol: "chevron.left", size: 11, action: goBack)
-            Circle()
-                .fill(session.kind.color)
-                .frame(width: 8, height: 8)
+            AgentIcon(kind: session.kind)
             Text(session.displayName)
                 .fontWeight(.semibold)
             Text(session.subtitle)

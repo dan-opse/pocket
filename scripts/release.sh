@@ -11,16 +11,30 @@
 # With an Apple Developer account, set these two and macOS opens the app without a warning:
 #   DEVELOPER_ID="Developer ID Application: Name (TEAMID)"
 #   NOTARY_PROFILE=<name saved with: xcrun notarytool store-credentials>
-# Without them the app is only signed locally, and people must allow it in System Settings once.
+# Without them the app is signed with Pocket's own certificate, "Pocket Release Signing", from your login keychain.
+# Apple doesn't know it, so people must allow the app in System Settings once. But it stays the same for every
+# release, so macOS keeps the audio permission after an update.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 NOTES="${1:-}"
-[ -z "$NOTES" ] || [ -f "$NOTES" ] || { echo "No such release notes file: $NOTES"; exit 1; }
 KEY_ACCOUNT=pocket
+CERTIFICATE=24DAB7DCBFF8031A5FAFCAAC9482228646214215
+if [ -z "${DEVELOPER_ID:-}" ] && ! security find-identity -p codesigning | grep -q "$CERTIFICATE"; then
+    echo "The Pocket Release Signing certificate is not in your keychain. See Releasing in the README."; exit 1
+fi
 RELEASES=https://github.com/dan-opse/pocket/releases
 OUT="$PWD/build/release"
+if [ -n "$NOTES" ]; then
+    [ -f "$NOTES" ] || { echo "No such release notes file: $NOTES"; exit 1; }
+    # -ef compares the folders themselves, as one can be written in several ways.
+    folder=$(cd "$(dirname "$NOTES")" && pwd -P)
+    while [ "$folder" != / ]; do
+        [ "$folder" -ef "$OUT" ] && { echo "Move the release notes out of build/release first, as that folder is emptied."; exit 1; }
+        folder=$(dirname "$folder")
+    done
+fi
 APP="$OUT/Pocket.app"
 STAGE="$OUT/dmg"
 rm -rf "$OUT"
@@ -51,8 +65,11 @@ mkdir -p "$OUT/feed"
 STATUS=$(curl -sSL -o "$FEED" -w '%{http_code}' "$FEED_URL")
 case "$STATUS" in
     200)
+        # It gets signed again below, so first make sure it is ours, and keep only the signed part.
+        # Done with the public key, which saves a keychain prompt.
+        swift scripts/verify-feed.swift "$FEED" "$APP_KEY" || { echo "The live feed was not signed by us: $FEED_URL"; exit 1; }
         # Installed copies compare build numbers, so an old one would never be offered.
-        NEWEST=$(grep -oE '<sparkle:version>[0-9]+' "$FEED" | grep -oE '[0-9]+$' | sort -n | tail -1)
+        NEWEST=$(grep -oE '<sparkle:version>[0-9]+' "$FEED" | grep -oE '[0-9]+$' | sort -n | tail -1) || true
         [ -n "$NEWEST" ] || { echo "Can't read the live feed: $FEED_URL"; exit 1; }
         [ "$BUILD" -gt "$NEWEST" ] || { echo "CURRENT_PROJECT_VERSION is $BUILD, but build $NEWEST is already out. Raise it."; exit 1; } ;;
     404) rm "$FEED"; echo "There is no live feed yet, so starting a new one" ;;
@@ -72,9 +89,9 @@ if [ -n "${DEVELOPER_ID:-}" ]; then
     codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID" "$SPARKLE"
     codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID" "$APP"
 else
-    echo "==> No DEVELOPER_ID, so signing locally only"
-    codesign --force --sign - "$FRAMEWORK"
-    codesign --force --sign - "$APP"
+    echo "==> No DEVELOPER_ID, so signing with Pocket's own certificate"
+    codesign --force --sign "$CERTIFICATE" "$FRAMEWORK"
+    codesign --force --sign "$CERTIFICATE" "$APP"
 fi
 
 echo "==> Checking"

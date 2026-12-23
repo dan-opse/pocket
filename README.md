@@ -13,7 +13,7 @@ It is a personal project, built to be used every day and to learn Swift and Swif
 - **Volume.** A slider in the Music tab sets the Mac's output volume.
 - **Waveform.** Bars that move with the music. The live version that follows the real audio is optional and off by default.
 - **Agent status.** Shows whether your AI coding tools are working, finished or waiting for you. It knows about Claude, Codex, Gemini, Grok, Cursor and OpenCode. How much it can show depends on what each tool allows. Cursor cannot report that it needs approval, and Codex and Gemini cannot report failures.
-- **Answer from the notch.** Click an agent to see what it is working on. With Claude's hook installed you can allow or deny a request, answer a question or type your own. Agents running in Orca show their tab names, and you can message them once they are done.
+- **Answer from the notch.** Click an agent to see what it is working on. With Claude's hook installed, and Pocket open with Agents switched on when Claude asks, you can allow or deny a request, answer a question or type your own. This is for Claude started in a terminal. Agents running in Orca show their tab names, and you can message them once they are done.
 - **Go to agent.** Jumps to the agent's Orca tab, or to its app for agents running elsewhere.
 - **Updates.** Check for a new version in Settings. Pocket downloads it, replaces itself and reopens.
 - **Settings.** Choose what appears and on which display, open the notch or play a sound for alerts, and launch at login.
@@ -30,9 +30,9 @@ Get the latest `.dmg` from the [Releases page](https://github.com/dan-opse/pocke
 2. Go to System Settings, Privacy & Security, and scroll down to Security.
 3. Click **Open Anyway** next to Pocket, and confirm.
 
-**To update,** open Settings from the menu bar icon and click **Check for Updates** under General. If there is a newer version, click Install Update, then Install and Relaunch. Your settings and agent hooks stay, and macOS does not ask for Open Anyway again. If you use the live waveform, macOS asks for audio permission again after each update.
+**To update,** open Settings from the menu bar icon and click **Check for Updates** under General. If there is a newer version, click Install Update, then Install and Relaunch. Your settings and agent hooks stay, and macOS does not ask for Open Anyway again.
 
-Pocket must be in your Applications folder to update itself. If Settings says it is running from the disk image or a temporary copy, quit it, drag it to Applications in Finder and open it from there.
+Keep Pocket in your Applications folder, as it can only replace itself in a place that can be written to. If Settings says it is running from the disk image or a temporary copy, quit it, drag it to Applications in Finder and open it from there.
 
 Versions 0.1.2 and older can't update themselves. Install 0.2.0 or later by hand once: quit Pocket, open the new `.dmg`, drag Pocket to Applications and choose Replace.
 
@@ -53,9 +53,10 @@ Pocket has no Dock icon. Look for the tray icon in the menu bar to open Settings
 ## Permissions and what Pocket changes
 
 - **Audio recording.** macOS asks for this the first time the live waveform is on and music is playing. Pocket uses the sound of your music player to move the bars. Nothing is recorded or saved.
-- **Agent hooks.** Pocket only changes another tool's setup when you press Install or Remove for that tool.
+- **Agent hooks.** Pocket only changes another tool's settings when you press Install or Remove for that tool.
+  - After an update, Pocket replaces its own script and OpenCode plugin with the new version, if you installed them and have not edited them.
   - Install adds several hooks, one for each event Pocket follows, and puts a small script in `~/.pocket/bin`. Grok and OpenCode get a file of Pocket's own.
-  - Before changing an existing settings file, Pocket backs it up. The file is saved with two-space indents.
+  - When Pocket changes an existing settings file, it keeps the old one beside it as a backup. The file is saved with two-space indents.
   - Remove takes Pocket's hooks out. It does not restore the old layout, and it may drop an event list that was already empty. The script and backups stay.
   - While you use a hooked tool, `~/.pocket/sessions` holds its state, project folder path and tool name.
   - When Claude asks for permission or asks you a question, the full request (which can include a command or file contents) is kept in `~/.pocket/requests` until it is answered, then deleted. Pocket only answers when you click or press Return.
@@ -89,6 +90,8 @@ Updates use [Sparkle](https://sparkle-project.org). The feed is a file called `a
 3. Create a GitHub release tagged `v<version>` with **both** `Pocket-<version>.dmg` and `appcast.xml` from `build/release`. Without `appcast.xml`, checking for updates fails for everyone.
 
 The private signing key is in the login keychain of the Mac that makes releases, as "Private key for signing Sparkle updates", account `pocket`. It is never in this repo. If it is lost, installed copies can't accept new updates and people must install by hand again.
+
+The app itself is signed with a self-made certificate, "Pocket Release Signing", in the same keychain. It keeps the audio permission working across updates. If it is lost, updates still work, but macOS asks for audio once more after the change.
 
 ## How it works
 

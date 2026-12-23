@@ -1,6 +1,10 @@
 import Foundation
 
-enum HookStatus: Equatable { case agentMissing, notInstalled, installed, unsupported, error(String) }
+enum HookStatus: Equatable {
+    case agentMissing, notInstalled, installed, unsupported, error(String)
+    /// Some of it is missing or was changed.
+    case incomplete
+}
 
 /// Adds and removes Pocket's hook in each agent's own settings.
 /// Nothing here runs by itself: only the buttons in Settings call install and remove.
@@ -16,7 +20,8 @@ struct HookInstaller {
     func status(of kind: AgentKind) -> HookStatus {
         guard exists(settingsFolder(of: kind)) else { return .agentMissing }
         do {
-            return try isHooked(kind) && exists(script) ? .installed : .notInstalled
+            guard try hasAnyHook(kind) else { return .notInstalled }
+            return try isHooked(kind) && exists(script) ? .installed : .incomplete
         } catch {
             return .error(error.localizedDescription)
         }
@@ -69,6 +74,13 @@ struct HookInstaller {
         guard let recipe = HookRecipe.recipe(for: kind) else { return exists(openCodePlugin) }
         let settings = try SettingsFile(home.appending(path: recipe.file)).read()
         return HookEditor(recipe: recipe, kind: kind, script: script.path).isInstalled(in: settings)
+    }
+
+    private func hasAnyHook(_ kind: AgentKind) throws -> Bool {
+        guard let recipe = HookRecipe.recipe(for: kind) else { return exists(openCodePlugin) }
+        let settings = try SettingsFile(home.appending(path: recipe.file)).read()
+        var without = settings
+        return HookEditor(recipe: recipe, kind: kind, script: script.path).remove(from: &without) && without != settings
     }
 
     /// `change` returns false when it can't make sense of the settings.

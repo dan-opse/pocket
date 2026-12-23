@@ -59,7 +59,9 @@ struct HookEditor {
         return .object(["matcher": .string(matcher), "hooks": hooks])
     }
 
-    /// Every command Pocket writes: this, then a state.
+    /// What follows the home folder in every command Pocket writes. After it comes a state.
+    private var commandMiddle: String { "/.pocket/bin/pocket-hook.sh' \(kind.rawValue) " }
+
     private var commandStart: String {
         // Quoted, in case the home folder's name has a space or quote in it.
         let quotedScript = "'" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"
@@ -79,9 +81,13 @@ struct HookEditor {
 
     /// Matches the whole command, so a hook of your own that only mentions the script is left alone.
     private func isPocket(_ hook: OrderedJSON) -> Bool {
-        guard let command = hook["command"]?.text, command.hasPrefix(commandStart) else { return false }
+        guard let command = hook["command"]?.text, command.hasPrefix("'/"),
+              let middle = command.range(of: commandMiddle)
+        else { return false }
+        // Any home folder, as settings can be moved to a new Mac. But only one quoted path, and no other command.
+        let home = command[..<middle.lowerBound].dropFirst().replacingOccurrences(of: "'\\''", with: "")
         // Any state, not just today's, so hooks from an older version of Pocket are found too.
-        let state = command.dropFirst(commandStart.count)
-        return !state.isEmpty && state.allSatisfy { $0.isLetter || $0 == "_" }
+        let state = command[middle.upperBound...]
+        return !home.contains("'") && !state.isEmpty && state.allSatisfy { $0.isLetter || $0 == "_" }
     }
 }

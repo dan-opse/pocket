@@ -7,7 +7,6 @@ struct ExpandedView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-                .padding(.horizontal, 24)
                 .frame(height: model.geometry.notchSize.height)
             page
                 .padding(.horizontal, 28)
@@ -16,10 +15,24 @@ struct ExpandedView: View {
         .foregroundStyle(.white)
     }
 
+    /// The camera housing hides whatever is behind it, so each side keeps to its own space.
     private var header: some View {
-        HStack {
+        HStack(spacing: 0) {
             TabBar(model: model)
-            Spacer()
+                // The selected tab's own padding lines its icon up with the page below.
+                .padding(.leading, 16)
+                .padding(.trailing, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Color.clear
+                .frame(width: model.geometry.notchSize.width)
+            actions
+                .padding(.trailing, 24)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    private var actions: some View {
+        HStack {
             if model.tab == .music { VolumeControl() }
             if model.tab == .agents, let session = model.sessionToAttend {
                 PillButton(label: "Go to agent", symbol: "arrow.up.forward") {
@@ -51,10 +64,18 @@ private struct TabBar: View {
 
     var body: some View {
         if model.tabs.count > 1 {
-            HStack(spacing: 2) {
-                ForEach(model.tabs) { tab in
-                    TabButton(tab: tab, isSelected: tab == model.tab) { model.pick(tab) }
-                }
+            // The housing takes up more points when the display is set to More Space. Then only icons fit.
+            ViewThatFits(in: .horizontal) {
+                buttons.labelStyle(.titleAndIcon)
+                buttons.labelStyle(.iconOnly)
+            }
+        }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 2) {
+            ForEach(model.tabs) { tab in
+                TabButton(tab: tab, isSelected: tab == model.tab) { model.pick(tab) }
             }
         }
     }
@@ -69,10 +90,10 @@ private struct TabButton: View {
     var body: some View {
         Button(action: action) {
             Label(tab.title, systemImage: tab.symbol)
-                .labelStyle(.titleAndIcon)
+                .lineLimit(1)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.white.opacity(isSelected || isHovered ? 1 : 0.5))
-                .padding(.horizontal, 9)
+                .padding(.horizontal, 8)
                 .frame(height: 22)
                 .background(.white.opacity(isSelected ? 0.16 : 0), in: .capsule)
                 .contentShape(.capsule)

@@ -59,7 +59,6 @@ final class NotchWindowController {
             makeWindow(geometry: geometry)
         }
         window?.setFrame(geometry.windowFrame, display: true)
-        window?.orderFrontRegardless()
         updatePointer()
     }
 
@@ -76,7 +75,9 @@ final class NotchWindowController {
 
     /// The notch can grow or shrink under a pointer that is standing still.
     private func watchLayout(of model: NotchModel) async {
-        for await (_, showsAgents) in Observations({ (model.layout, model.isOpen && model.tab == .agents) }) {
+        for await (_, showsAgents, _) in Observations({
+            (model.layout, model.isOpen && model.tab == .agents, model.tabs.isEmpty)
+        }) {
             if Task.isCancelled { return }
             if !model.isOpen { window?.giveBackKeyboard() }
             model.services.agents.isShown = showsAgents
@@ -101,6 +102,14 @@ final class NotchWindowController {
 
     private func updatePointer() {
         guard let model, let window else { return }
+        // With nothing to show, the pill would only cover the menu bar and take its clicks.
+        guard !model.tabs.isEmpty else {
+            if model.isOpen { model.close() }
+            pointerWasNear = false
+            pointer.hide()
+            return window.orderOut(nil)
+        }
+        if !window.isVisible { window.orderFrontRegardless() }
         let point = NSEvent.mouseLocation
         let drawn = model.geometry.frame(for: model.layout)
         var shape = drawn

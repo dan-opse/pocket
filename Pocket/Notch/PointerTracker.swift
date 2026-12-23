@@ -29,6 +29,12 @@ final class PointerTracker {
         sensor.order(.below, relativeTo: window.windowNumber)
     }
 
+    /// Stops watching until `watch` is called again.
+    func hide() {
+        follow(false)
+        sensor?.orderOut(nil)
+    }
+
     /// Turns on or off hearing every mouse move and button release.
     func follow(_ isOn: Bool) {
         guard isOn == monitors.isEmpty else { return }

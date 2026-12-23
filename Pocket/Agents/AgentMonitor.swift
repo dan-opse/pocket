@@ -132,7 +132,7 @@ final class AgentMonitor {
         guard let terminal = session.terminal else { throw AgentError.noTerminal }
         // Checked first, as looking at the prompt may type a space, and again after, as it takes a moment.
         try requireResting(session, in: terminal)
-        try await Orca.requireEmptyPrompt(terminal)
+        try await Orca.requireEmptyPrompt(terminal, mayShowSuggestion: session.kind == .claude)
         try requireResting(session, in: terminal)
         try await Orca.type(message, into: terminal)
     }

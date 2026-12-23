@@ -127,9 +127,12 @@ final class AgentMonitor {
     func send(_ message: String, to session: AgentSession) async throws {
         guard let terminal = session.terminal else { throw AgentError.noTerminal }
         try await Orca.requireEmptyPrompt(terminal)
-        // Checked after that, as asking Orca takes a moment.
-        try Self.requireInFront(session)
-        guard Self.isResting(session), found.first(where: { $0.id == session.id })?.state != .needsApproval else {
+        // Checked after that, as asking Orca takes a moment. The session given may be out of date by now.
+        guard let latest = found.first(where: { $0.id == session.id }), latest.pid == session.pid,
+              latest.terminal == terminal
+        else { throw SendError.gone }
+        try Self.requireInFront(latest)
+        guard Self.isResting(latest), latest.state != .needsApproval else {
             throw AgentError.busy
         }
         try await Orca.type(message, into: terminal)

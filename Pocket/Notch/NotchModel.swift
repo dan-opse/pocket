@@ -18,6 +18,8 @@ final class NotchModel {
     /// True while the notch is open because an agent asked, not because of the pointer.
     private var openedByAlert = false
     private var waitingIDs: Set<AgentSession.ID> = []
+    /// True while an alert must stay on screen until it is dealt with, whatever the pointer does.
+    private var isPinned: Bool { openedByAlert && services.settings.keepAlertsOpen && !waitingIDs.isEmpty }
     private var pendingHover: Task<Void, Never>?
     private var alertTimeout: Task<Void, Never>?
 
@@ -59,7 +61,13 @@ final class NotchModel {
 
     func pick(_ tab: NotchTab) {
         pickedTab = tab
+        backToList()
+    }
+
+    /// Choosing to leave the question counts as dealing with it, so the pointer closes the notch again.
+    func backToList() {
         openedSessionID = nil
+        openedByAlert = false
     }
 
     func open() {
@@ -78,8 +86,8 @@ final class NotchModel {
     func keyboardChanged(isHere: Bool) {
         hasKeyboard = isHere
         if isHere {
-            openedByAlert = false
-        } else if !pointerIsInside {
+            if !isPinned { openedByAlert = false }
+        } else if !pointerIsInside, !isPinned {
             close()
         }
     }
@@ -92,13 +100,13 @@ final class NotchModel {
         pendingHover = Task {
             try? await Task.sleep(for: .milliseconds(isInside ? 120 : 250))
             guard !Task.isCancelled else { return }
-            if isInside { openFromHover() } else if !hasKeyboard { close() }
+            if isInside { openFromHover() } else if !hasKeyboard, !isPinned { close() }
         }
     }
 
     private func openFromHover() {
-        // From here on, moving the pointer away is what closes it.
-        openedByAlert = false
+        // From here on, moving the pointer away is what closes it. Not for an alert that has to stay.
+        if !isPinned { openedByAlert = false }
         guard !isOpen else { return }
         open()
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
@@ -120,12 +128,15 @@ final class NotchModel {
             if openedByAlert { closeIfIgnored() }
         }
         if openedByAlert, !nowWaiting.isEmpty {
+            // Don't pull the page away while you are typing on it.
+            guard !hasKeyboard else { return }
             // Go straight to the question, then on to the next once that is answered.
             if openedSessionID.map(nowWaiting.contains) != true {
                 openedSessionID = sessions.first { nowWaiting.contains($0.id) }?.id
             }
         } else if nowWaiting.isEmpty, openedByAlert {
-            close()
+            // While you are still using the notch, moving away closes it instead.
+            if pointerIsInside || hasKeyboard { openedByAlert = false } else { close() }
         }
     }
 

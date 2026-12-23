@@ -35,7 +35,7 @@ struct ExpandedView: View {
         case .music: MusicView(track: model.track, nowPlaying: model.services.nowPlaying, audio: model.services.audio)
         case .agents:
             if let session = model.openedSession {
-                AgentDetailView(session: session, agents: model.services.agents) { model.openedSessionID = nil }
+                AgentDetailView(session: session, agents: model.services.agents) { model.backToList() }
                     .id(session.id)
             } else {
                 AgentsView(sessions: model.sessions, agents: model.services.agents) { model.openedSessionID = $0.id }

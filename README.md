@@ -2,6 +2,8 @@
 
 Pocket is a small macOS app that turns the notch at the top of a MacBook screen into a live panel, a bit like the Dynamic Island on iPhone. It shows what is playing and what your AI coding agents are doing.
 
+![Pocket in action: music controls, a list of coding agents, and answering Claude from the notch](assets/pocket-demo.gif)
+
 It is a personal project, built to be used every day and to learn Swift and SwiftUI from.
 
 ## Features

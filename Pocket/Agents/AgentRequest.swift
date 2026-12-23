@@ -41,7 +41,7 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
         )) ?? []
         let requests = files.compactMap { file -> (AgentRequest, Date)? in
             // Anything else in here isn't Pocket's, so it is never touched.
-            guard isFromScript(file) || file.pathExtension == "left" else { return nil }
+            guard isFromScript(file) else { return nil }
             // The question, the same while it is being written, and your answer.
             guard ["json", "new", "answer"].contains(file.pathExtension) else {
                 removeIfForgotten(file)
@@ -60,7 +60,8 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
     /// True for a plain file named the way the script does it: claude-<session>.<helper agent>.<checksum>.<process id>
     private static func isFromScript(_ file: URL) -> Bool {
         let parts = file.deletingPathExtension().lastPathComponent.split(separator: ".", omittingEmptySubsequences: false)
-        return parts.count == 4 && parts[0].hasPrefix("claude-")
+        // A count of requests left is about several processes, so its name has none.
+        return parts.count == (file.pathExtension == "left" ? 3 : 4) && parts[0].hasPrefix("claude-")
             && parts[2...].allSatisfy { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }
             // False for folders and links.
             && (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true

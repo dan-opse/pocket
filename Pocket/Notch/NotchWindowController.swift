@@ -52,7 +52,7 @@ final class NotchWindowController {
 
     /// With no screen at all (lid closed) this does nothing; the next screen change calls it again.
     private func placeWindow() {
-        guard let geometry = NotchGeometry.current() else { return }
+        guard let geometry = NotchGeometry.current(preferring: services.settings.screen?.id) else { return }
         if let model {
             model.geometry = geometry
         } else {
@@ -69,7 +69,7 @@ final class NotchWindowController {
         window = NotchWindow(content: NotchRootView(model: model))
         window?.onKeyboardChange = { [weak model] in model?.keyboardChanged(isHere: $0) }
         pointer.start { [weak self] in self?.updatePointer() }
-        tasks = [Task { await watchLayout(of: model) }, Task { await watchAlerts(for: model) }]
+        tasks = [Task { await watchLayout(of: model) }, Task { await watchAlerts(for: model) }, Task { await watchChosenScreen() }]
     }
 
     // MARK: Reacting to changes
@@ -81,6 +81,14 @@ final class NotchWindowController {
             if !model.isOpen { window?.giveBackKeyboard() }
             model.services.agents.isShown = showsAgents
             updatePointer()
+        }
+    }
+
+    private func watchChosenScreen() async {
+        let settings = services.settings
+        for await _ in Observations({ settings.screen }) {
+            if Task.isCancelled { return }
+            placeWindow()
         }
     }
 

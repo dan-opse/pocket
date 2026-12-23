@@ -13,6 +13,15 @@ final class AppSettings {
     /// On: an alert stays open until you deal with it. Off: it closes after a few seconds.
     var keepAlertsOpen: Bool { didSet { store.set(keepAlertsOpen, forKey: "keepAlertsOpen") } }
 
+    /// The display the notch is on. Nil lets Pocket pick.
+    /// The name is saved too, so Settings can still show it while the display is unplugged.
+    var screen: ScreenChoice? {
+        didSet {
+            store.set(screen?.id, forKey: "screenID")
+            store.set(screen?.name, forKey: "screenName")
+        }
+    }
+
     private let store: UserDefaults
 
     init(store: UserDefaults = .standard) {
@@ -26,5 +35,8 @@ final class AppSettings {
         liveWaveform = store.bool(forKey: "liveWaveform")
         openForAlerts = store.bool(forKey: "openForAlerts")
         keepAlertsOpen = store.bool(forKey: "keepAlertsOpen")
+        screen = store.string(forKey: "screenID").map {
+            ScreenChoice(id: $0, name: store.string(forKey: "screenName") ?? "Chosen display")
+        }
     }
 }

@@ -24,9 +24,12 @@ struct NotchGeometry: Equatable {
         min(max(screen.frame.maxY - screen.visibleFrame.maxY, 24), 40)
     }
 
-    /// The built-in screen's notch if there is one, otherwise the screen with the menu bar.
-    static func current() -> NotchGeometry? {
-        let screen = NSScreen.screens.first { housingSize(of: $0) != nil } ?? NSScreen.screens.first
+    /// The screen the user chose. If they chose none, or it is unplugged, the one with a real notch,
+    /// and otherwise the main screen.
+    static func current(preferring screenID: String?) -> NotchGeometry? {
+        let screens = NSScreen.screens
+        let chosen = screenID.flatMap { id in screens.first { $0.permanentID == id } }
+        let screen = chosen ?? screens.first { housingSize(of: $0) != nil } ?? screens.first
         return screen.map { NotchGeometry(screen: $0) }
     }
 

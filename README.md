@@ -13,7 +13,7 @@ It is a personal project, built to be used every day and to learn Swift and Swif
 - **Agent status.** Shows whether your AI coding tools are working, finished or waiting for you. It knows about Claude, Codex, Gemini, Grok, Cursor and OpenCode. How much it can show depends on what each tool allows. Cursor cannot report that it needs approval, and Codex and Gemini cannot report failures.
 - **Answer from the notch.** Click an agent to see what it is working on. With Claude's hook installed you can allow or deny a request, answer a question or type your own. Agents running in Orca show their tab names, and you can message them once they are done.
 - **Go to agent.** Jumps to the agent's Orca tab, or to its app for agents running elsewhere.
-- **Settings.** Choose what appears, open the notch for alerts, and launch at login.
+- **Settings.** Choose what appears and on which display, open the notch for alerts, and launch at login.
 
 **Planned:** a file converter (drop a file on the notch and pick an output type). It is not built yet.
 

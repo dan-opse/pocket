@@ -45,6 +45,7 @@ private struct GeneralSettings: View {
     let settings: AppSettings
 
     var body: some View {
+        Section { ScreenPicker(settings: settings) }
         Section { LoginItemRow() }
     }
 }

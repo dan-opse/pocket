@@ -55,7 +55,7 @@ nonisolated struct ChatPreview: Equatable, Sendable {
 
     private static func text(of entry: [String: Any]) -> String? {
         let parts = (entry["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []
-        let text = parts.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }.joined(separator: "\n")
+        let text = parts.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }.joined(separator: "\n\n")
         return text.isEmpty ? nil : text
     }
 }

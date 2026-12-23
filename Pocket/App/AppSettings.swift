@@ -10,6 +10,9 @@ final class AppSettings {
     /// Open the notch by itself when an agent needs you.
     var openForAlerts: Bool { didSet { store.set(openForAlerts, forKey: "openForAlerts") } }
 
+    /// Play a short ping when an agent needs you.
+    var soundForAlerts: Bool { didSet { store.set(soundForAlerts, forKey: "soundForAlerts") } }
+
     /// On: an alert stays open until you deal with it. Off: it closes after a few seconds.
     var keepAlertsOpen: Bool { didSet { store.set(keepAlertsOpen, forKey: "keepAlertsOpen") } }
 
@@ -28,13 +31,14 @@ final class AppSettings {
         self.store = store
         store.register(defaults: [
             "showMusic": true, "showAgents": true, "liveWaveform": false,
-            "openForAlerts": true, "keepAlertsOpen": true,
+            "openForAlerts": true, "keepAlertsOpen": true, "soundForAlerts": true,
         ])
         showMusic = store.bool(forKey: "showMusic")
         showAgents = store.bool(forKey: "showAgents")
         liveWaveform = store.bool(forKey: "liveWaveform")
         openForAlerts = store.bool(forKey: "openForAlerts")
         keepAlertsOpen = store.bool(forKey: "keepAlertsOpen")
+        soundForAlerts = store.bool(forKey: "soundForAlerts")
         screen = store.string(forKey: "screenID").map {
             ScreenChoice(id: $0, name: store.string(forKey: "screenName") ?? "Chosen display")
         }

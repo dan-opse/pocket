@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 /// The AI coding tools Pocket knows about.
 nonisolated enum AgentKind: String, CaseIterable, Codable, Identifiable {
@@ -14,17 +14,6 @@ nonisolated enum AgentKind: String, CaseIterable, Codable, Identifiable {
         case .grok: "Grok"
         case .cursor: "Cursor"
         case .opencode: "OpenCode"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .claude: .orange
-        case .codex: .teal
-        case .gemini: .blue
-        case .grok: .gray
-        case .cursor: .purple
-        case .opencode: .green
         }
     }
 }

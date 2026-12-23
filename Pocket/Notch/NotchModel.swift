@@ -22,6 +22,7 @@ final class NotchModel {
     private var isPinned: Bool { openedByAlert && services.settings.keepAlertsOpen && !waitingIDs.isEmpty }
     private var pendingHover: Task<Void, Never>?
     private var alertTimeout: Task<Void, Never>?
+    @ObservationIgnored private let ping = NSSound(named: "AgentPing")
 
     init(services: Services, geometry: NotchGeometry) {
         self.services = services
@@ -117,6 +118,7 @@ final class NotchModel {
         let nowWaiting = Set(sessions.filter { $0.state == .needsApproval }.map(\.id))
         let hasNewAlert = !nowWaiting.subtracting(waitingIDs).isEmpty
         waitingIDs = nowWaiting
+        if hasNewAlert, services.settings.soundForAlerts { playPing() }
 
         // Don't pull the page away while you are typing on it.
         if hasNewAlert, services.settings.openForAlerts, !hasKeyboard {
@@ -136,6 +138,12 @@ final class NotchModel {
             // While you are still using the notch, moving away closes it instead.
             if pointerIsInside || hasKeyboard { openedByAlert = false } else { close() }
         }
+    }
+
+    /// Starts over if the last ping is still playing, since a sound can't overlap itself.
+    private func playPing() {
+        ping?.stop()
+        ping?.play()
     }
 
     /// Closes an alert nobody looked at, unless the user wants alerts to stay.

@@ -8,6 +8,8 @@ struct AgentsView: View {
 
     private static let rowHeight: CGFloat = 32
     private static let padding: CGFloat = 8
+    /// How far a row's highlight reaches past the text on each side.
+    fileprivate static let highlightInset: CGFloat = 10
 
     /// Same height as Music for a few sessions, then it grows, and past the limit it scrolls.
     static func height(for count: Int) -> CGFloat {
@@ -42,6 +44,8 @@ struct AgentsView: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.never)
         .mask { bottomFade }
+        // The list cuts off whatever is outside it, so it has to be as wide as the highlights.
+        .padding(.horizontal, -Self.highlightInset)
     }
 
     /// Softens the row that is cut off when there is more to scroll to.
@@ -73,10 +77,10 @@ private struct AgentRow: View {
             }
             dismissButton
         }
-        .padding(.leading, 6)
+        .padding(.leading, AgentsView.highlightInset)
+        .padding(.trailing, 4)
         .frame(maxHeight: .infinity)
-        .background(.white.opacity(isHovered ? 0.08 : 0), in: .rect(cornerRadius: 8))
-        .padding(.horizontal, -6)
+        .background(.white.opacity(isHovered ? 0.08 : 0), in: .rect(cornerRadius: 10))
         .onHover { isHovered = $0 }
         .font(.system(size: 12))
         .lineLimit(1)
@@ -84,9 +88,7 @@ private struct AgentRow: View {
 
     private var description: some View {
         HStack(spacing: 8) {
-            Circle()
-                .fill(session.kind.color)
-                .frame(width: 8, height: 8)
+            AgentIcon(kind: session.kind)
             Text(session.displayName)
                 .fontWeight(.semibold)
                 .layoutPriority(1)

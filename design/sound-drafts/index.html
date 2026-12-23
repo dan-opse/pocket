@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Pocket ping drafts</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-content:center;gap:10px;background:#1c1c1e;color:#fff;font:15px system-ui}
+h1{font-size:20px;margin:0 0 6px}
+button{all:unset;box-sizing:border-box;width:min(360px,90vw);display:flex;align-items:center;gap:16px;padding:12px 18px;border-radius:16px;background:#000;cursor:pointer}
+button:hover{background:#2c2c2e}button:focus-visible{outline:2px solid #7a9dff}button:active{transform:scale(.98)}
+b{font-size:18px}small{display:block;color:#a1a1a6;margin-top:2px}
+</style>
+<h1>Click to hear each ping</h1>
+<button onclick="play('A-Glass.wav')"><b>A</b><span>Glass<small>One clear, high tap</small></span></button>
+<button onclick="play('B-Two-Up.wav')"><b>B</b><span>Two Up<small>Two soft notes, rising</small></span></button>
+<button onclick="play('C-Drop.wav')"><b>C</b><span>Drop<small>A small water drop</small></span></button>
+<button onclick="play('D-Wood.wav')"><b>D</b><span>Wood<small>A dry double knock</small></span></button>
+<button onclick="play('E-Sonar.wav')"><b>E</b><span>Sonar<small>One low, long ping</small></span></button>
+<button onclick="play('F-Chime.wav')"><b>F</b><span>Chime<small>Three quick notes, rising</small></span></button>
+<script>let now;function play(f){now?.pause();now=new Audio(f);now.play()}</script>
+</html>

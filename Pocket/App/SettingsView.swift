@@ -79,6 +79,7 @@ private struct AgentSettings: View {
             Toggle("Open the notch when an agent needs you", isOn: $settings.openForAlerts)
             Toggle("Keep it open until I deal with it", isOn: $settings.keepAlertsOpen)
                 .disabled(!settings.openForAlerts)
+            Toggle("Play a sound when an agent needs you", isOn: $settings.soundForAlerts)
         }
         .disabled(!settings.showAgents)
         Section {

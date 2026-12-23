@@ -28,9 +28,10 @@ struct AgentHookRow: View {
     private var statusText: String {
         switch status {
         case nil: "Checking…"
-        case .agentMissing: "Not installed on this Mac"
+        case .agentMissing: "Not found on this Mac"
         case .notInstalled: "Hook not installed"
         case .installed: "Hook installed"
+        case .incomplete: "Part of the hook is missing or was changed"
         case .unsupported: "Shows open or closed only"
         case .error(let message): message
         }
@@ -53,6 +54,13 @@ struct AgentHookRow: View {
         case .installed:
             Button("Remove") { change(installer.remove) }
                 .accessibilityLabel("Remove hook for \(kind.name)")
+        case .incomplete:
+            HStack {
+                Button("Remove") { change(installer.remove) }
+                    .accessibilityLabel("Remove hook for \(kind.name)")
+                Button("Repair") { change(installer.install) }
+                    .accessibilityLabel("Repair hook for \(kind.name)")
+            }
         default:
             EmptyView()
         }

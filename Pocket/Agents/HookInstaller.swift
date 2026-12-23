@@ -1,6 +1,10 @@
 import Foundation
 
-enum HookStatus: Equatable { case agentMissing, notInstalled, installed, unsupported, error(String) }
+enum HookStatus: Equatable {
+    case agentMissing, notInstalled, installed, unsupported, error(String)
+    /// Some of it is missing or was changed.
+    case incomplete
+}
 
 /// Adds and removes Pocket's hook in each agent's own settings.
 /// Nothing here runs by itself: only the buttons in Settings call install and remove.
@@ -16,7 +20,8 @@ struct HookInstaller {
     func status(of kind: AgentKind) -> HookStatus {
         guard exists(settingsFolder(of: kind)) else { return .agentMissing }
         do {
-            return try isHooked(kind) && exists(script) ? .installed : .notInstalled
+            guard try hasAnyHook(kind) else { return .notInstalled }
+            return try isHooked(kind) && exists(script) ? .installed : .incomplete
         } catch {
             return .error(error.localizedDescription)
         }
@@ -33,20 +38,22 @@ struct HookInstaller {
     /// Leaves pocket-hook.sh in place, because agents already open keep calling it until they restart.
     func remove(_ kind: AgentKind) throws {
         guard let recipe = HookRecipe.recipe(for: kind) else {
-            if exists(openCodePlugin) { try FileManager.default.removeItem(at: openCodePlugin) }
-            return
+            guard exists(openCodePlugin) else { return }
+            try backUpIfEdited(openCodePlugin, "pocket-opencode.js")
+            return try FileManager.default.removeItem(at: openCodePlugin)
         }
         let file = home.appending(path: recipe.file)
         guard exists(file) else { return }
-        if recipe.isPocketsOwnFile {
+        try edit(recipe, kind) { editor, settings in editor.remove(from: &settings) }
+        // Pocket made this file, so take it away again. Unless you added something of your own.
+        if recipe.isPocketsOwnFile, try SettingsFile(file).read() == .object([]) {
             try FileManager.default.removeItem(at: file)
-        } else {
-            try edit(recipe, kind) { editor, settings in editor.remove(from: &settings) }
         }
     }
 
     /// Brings Pocket's own files up to date after an app update. Only replaces files that are
-    /// already installed, and never touches an agent's settings. If it fails, the old ones still work.
+    /// already installed and that you haven't changed, and never touches an agent's settings.
+    /// If it fails, the old ones still work.
     func updateInstalledFiles() {
         updateIfInstalled("pocket-hook.sh", at: script, permissions: 0o755)
         updateIfInstalled("pocket-opencode.js", at: openCodePlugin, permissions: 0o644)
@@ -55,8 +62,10 @@ struct HookInstaller {
     // MARK: - Steps
 
     private func updateIfInstalled(_ name: String, at installed: URL, permissions: Int) {
+        let files = FileManager.default
         guard exists(installed), let source = resources?.appending(path: name),
-              !FileManager.default.contentsEqual(atPath: source.path, andPath: installed.path)
+              !files.contentsEqual(atPath: source.path, andPath: installed.path),
+              files.contentsEqual(atPath: lastInstalled(name).path, andPath: installed.path)
         else { return }
         try? copyResource(name, to: installed, permissions: permissions)
     }
@@ -65,6 +74,13 @@ struct HookInstaller {
         guard let recipe = HookRecipe.recipe(for: kind) else { return exists(openCodePlugin) }
         let settings = try SettingsFile(home.appending(path: recipe.file)).read()
         return HookEditor(recipe: recipe, kind: kind, script: script.path).isInstalled(in: settings)
+    }
+
+    private func hasAnyHook(_ kind: AgentKind) throws -> Bool {
+        guard let recipe = HookRecipe.recipe(for: kind) else { return exists(openCodePlugin) }
+        let settings = try SettingsFile(home.appending(path: recipe.file)).read()
+        var without = settings
+        return HookEditor(recipe: recipe, kind: kind, script: script.path).remove(from: &without) && without != settings
     }
 
     /// `change` returns false when it can't make sense of the settings.
@@ -79,9 +95,23 @@ struct HookInstaller {
     private func copyResource(_ name: String, to destination: URL, permissions: Int) throws {
         guard let source = resources?.appending(path: name), exists(source) else { throw HookError.missingFromApp(name) }
         let files = FileManager.default
-        try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(contentsOf: source).write(to: destination, options: .atomic)
-        try files.setAttributes([.posixPermissions: permissions], ofItemAtPath: destination.path)
+        try backUpIfEdited(destination, name)
+        let new = try Data(contentsOf: source)
+        for (file, permissions) in [(destination, permissions), (lastInstalled(name), 0o600)] {
+            try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try new.write(to: file, options: .atomic)
+            try files.setAttributes([.posixPermissions: permissions], ofItemAtPath: file.path)
+        }
+    }
+
+    /// A copy of what Pocket last installed, to tell an older version of its file from one you changed.
+    private func lastInstalled(_ name: String) -> URL { home.appending(path: ".pocket/installed/\(name)") }
+
+    private func backUpIfEdited(_ file: URL, _ name: String) throws {
+        let files = FileManager.default
+        let known = [lastInstalled(name), resources?.appending(path: name)].compactMap { $0?.path }
+        guard exists(file), !known.contains(where: { files.contentsEqual(atPath: $0, andPath: file.path) }) else { return }
+        try SettingsFile(file).backUp()
     }
 
     /// If this folder is there, the agent has been used on this Mac.

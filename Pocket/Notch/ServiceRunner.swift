@@ -1,8 +1,26 @@
-import Foundation
+import AppKit
+
+/// Whether Reduce Motion is on in System Settings. The waveform doesn't move then.
+@Observable
+private final class MotionPreference {
+    private(set) var isReduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    @ObservationIgnored private var observer: (any NSObjectProtocol)?
+
+    init() {
+        observer = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isReduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+        }
+    }
+
+    isolated deinit { observer.map(NSWorkspace.shared.notificationCenter.removeObserver) }
+}
 
 /// Keeps the services running, or not, to match the settings. Changes apply at once.
 final class ServiceRunner {
     private let services: Services
+    private let motion = MotionPreference()
     private var tasks: [Task<Void, Never>] = []
     private var musicIsRunning = false
     private var agentsAreRunning = false
@@ -45,8 +63,8 @@ final class ServiceRunner {
 
     /// Listens to the player only while the live waveform is wanted and something is playing.
     private func followPlayer() async {
-        let services = services
-        for await player in Observations({ Self.playerToHear(services) }) {
+        let services = services, motion = motion
+        for await player in Observations({ motion.isReduced ? nil : Self.playerToHear(services) }) {
             if Task.isCancelled { return }
             if let player {
                 services.audio.follow(appBundleID: player.bundleID, pid: player.pid)

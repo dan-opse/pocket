@@ -102,31 +102,41 @@ extension AgentSession {
 private struct PermissionView: View {
     let request: AgentRequest
     let answer: (AgentRequest.Answer) -> Void
+    /// Formatting can leave things out, such as where a link goes, so the plan can also be read as written.
+    @State private var showsSource = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(request.tool == "ExitPlanMode" ? "Go ahead with this plan?" : "Allow \(request.tool)?")
+            Text(request.plan != nil ? "Go ahead with this plan?" : "Allow \(request.tool)?")
                 .fontWeight(.semibold)
             ScrollView {
-                Group {
-                    if request.tool == "ExitPlanMode" {
-                        MarkdownView(source: request.details)
-                    } else {
-                        // Commands and files are shown exactly as they are.
-                        Text(request.details)
-                            .font(.system(size: 11, design: .monospaced))
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 8) {
+                    if let plan = request.plan {
+                        if showsSource || !MarkdownView.canShow(plan) { exact(plan) } else { MarkdownView(source: plan) }
                     }
+                    if !request.details.isEmpty { exact(request.details) }
                 }
                 .padding(8)
             }
             .background(.white.opacity(0.08), in: .rect(cornerRadius: 8))
             HStack(spacing: 8) {
+                if let plan = request.plan, MarkdownView.canShow(plan) {
+                    PillButton(label: showsSource ? "Show formatted" : "Show original") { showsSource.toggle() }
+                }
                 Spacer()
                 PillButton(label: "Deny") { answer(.deny) }
                 PillButton(label: "Allow", isProminent: true) { answer(.allow) }
             }
         }
+    }
+}
+
+private extension PermissionView {
+    /// Commands and files are shown exactly as they are.
+    func exact(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, design: .monospaced))
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -293,6 +303,8 @@ private struct ChatView: View {
             note(session.detail.map { "Working, using \($0). You can reply when it finishes." } ?? "Working. You can reply when it finishes.")
         } else {
             MessageField(hint: "Message \(session.displayName)", text: $message, submit: submit)
+                .disabled(isSending)
+                .opacity(isSending ? 0.5 : 1)
         }
     }
 
@@ -310,7 +322,15 @@ private struct ChatView: View {
     private func said(_ reply: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             speaker("\(session.kind.name) said")
-            MarkdownView(source: reply).foregroundStyle(.white.opacity(0.9))
+            Group {
+                if MarkdownView.canShow(reply) {
+                    MarkdownView(source: reply)
+                } else {
+                    Text(reply.prefix(20_000))
+                    if reply.count > 20_000 { note("Go to its window to read the rest.") }
+                }
+            }
+            .foregroundStyle(.white.opacity(0.9))
         }
     }
 
@@ -322,18 +342,15 @@ private struct ChatView: View {
         let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return }
         failure = nil
-        message = ""
         isSending = true
         Task {
             defer { isSending = false }
             do {
                 try await send(text)
-                // Unless you are already writing the next one.
-                if message.isEmpty { NotchWindow.giveBackKeyboard() }
+                message = ""
+                NotchWindow.giveBackKeyboard()
             } catch {
                 failure = error.localizedDescription
-                // Nothing you typed is lost, not even what you wrote since.
-                message = message.isEmpty ? text : "\(text) \(message)"
             }
         }
     }

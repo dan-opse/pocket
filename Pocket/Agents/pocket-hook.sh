@@ -143,22 +143,47 @@ input_checksum() {
 }
 
 # Ends the waits this event shows are over, by deleting their requests. True if there were any.
+# Claude gives requests no id. So if several ask exactly the same and one is answered in the terminal, it
+# can't be known which. Then all of them leave the notch, is_unclear is set, and a file ending in .left
+# counts how many are still waiting in the terminal.
 end_requests() {
-    local file ended=1
-    has_open_request || return
+    local file ended=1 matching waiting=0 left
+    is_unclear=
+    set -- "$folder_of_requests/$name".*
+    [ -e "$1" ] || return
     case "$event_name:$state" in
-        UserPromptSubmit:* | *:failed | *:idle | *:remove) set -- "$folder_of_requests/$name".*.json ;;
+        UserPromptSubmit:* | *:failed | *:idle | *:remove) matching="$folder_of_requests/$name" ;;
         # A helper agent in the background can still be waiting when the main one stops.
-        PostToolBatch:* | Stop:*) set -- "$(agent_requests)".*.json ;;
+        PostToolBatch:* | Stop:*) matching=$(agent_requests) ;;
         PostToolUse:* | PostToolUseFailure:*)
-            set -- "$(agent_requests).$(input_checksum)".*.json
-            set -- "$1" ;; # One use of a tool ends one wait, even if two ask the same.
+            matching="$(agent_requests).$(input_checksum)"
+            # The one answered in the notch has ended, and its request has already gone. Leave the others.
+            for file in "$matching".*.passed; do
+                [ -f "$file" ] && rm -f "$file" && return
+            done
+            if read -r left < "$matching.left"; then
+                if [ "$left" -gt 1 ]; then echo $((left - 1)) > "$matching.left"; else rm -f "$matching.left"; fi
+                return 0
+            fi
+            for file in "$matching".*.json; do
+                file=${file%.json}
+                kill -0 "${file##*.}" && waiting=$((waiting + 1))
+            done
+            [ "$waiting" -gt 1 ] && is_unclear=1 ;;
         *) return 1 ;;
     esac
-    for file in "$@"; do
+    rm -f "$matching".*.passed "$matching".*.left
+    [ -n "$is_unclear" ] && echo $((waiting - 1)) > "$matching.left"
+    for file in "$matching".*.json; do
         [ -f "$file" ] && rm -f "$file" && ended=0
     done
     return "$ended"
+}
+
+# True if identical requests are still waiting in the terminal.
+has_some_left() {
+    set -- "$folder_of_requests/$name".*.left
+    [ -f "$1" ]
 }
 
 # True while Pocket is open. It keeps its process id in this file.
@@ -192,9 +217,11 @@ ask_in_notch() {
     # Stop just before Claude's own limit of an hour.
     while [ "$SECONDS" -lt 3590 ] && [ -f "$request.json" ] && pocket_is_open && kill -0 "$agent"; do
         if [ -f "$request.answer" ]; then
-            # The note already says so if another question is still open.
+            # The note already says so if another question is still open, here or in the terminal.
             state=working
-            has_open_request || save_note
+            has_open_request || has_some_left || save_note
+            # Says this one was answered here, for when Claude reports that its tool has run.
+            : > "$request.passed"
             cat "$request.answer" >&3
             return
         fi
@@ -234,8 +261,14 @@ main() {
     if [ "$event_name" != PermissionRequest ]; then
         end_requests
         local has_ended=$?
+        if [ -n "$is_unclear" ]; then
+            state=needs_approval
+            save_note
+            return
+        fi
         # Other questions may still be open, and then the note already says so.
         has_open_request && return
+        has_some_left && return
         case "$has_ended:$state" in
             0:* | *:failed | *:idle | *:remove) ;;
             *) should_keep_note && return ;;

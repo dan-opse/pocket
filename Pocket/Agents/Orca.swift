@@ -36,16 +36,23 @@ nonisolated enum Orca {
     ///
     /// Claude suggests your next message in grey, and Orca reports that as typed text too. A suggestion
     /// vanishes as soon as anything is typed. So this types a space, looks again, and takes the space back.
-    @concurrent static func requireEmptyPrompt(_ terminal: String) async throws {
+    @concurrent static func requireEmptyPrompt(_ terminal: String, mayShowSuggestion: Bool) async throws {
         guard try hasDraft(screen(of: terminal)) else { return }
+        guard mayShowSuggestion else { throw SendError.draft }
         guard press(" ", in: terminal) else { throw AgentError.orcaRefused }
-        defer { _ = press("\u{7F}", in: terminal) }
+        let isSuggestion = await draftVanishes(in: terminal)
+        // Whatever was found, the space has to go again before anything else is typed.
+        guard press("\u{7F}", in: terminal) else { throw AgentError.orcaRefused }
+        guard isSuggestion else { throw SendError.draft }
+    }
+
+    private static func draftVanishes(in terminal: String) async -> Bool {
         // The agent needs a moment to redraw.
         for _ in 0..<4 {
             try? await Task.sleep(for: .milliseconds(200))
-            if try !hasDraft(screen(of: terminal)) { return }
+            if (try? hasDraft(screen(of: terminal))) == false { return true }
         }
-        throw SendError.draft
+        return false
     }
 
     private static func screen(of terminal: String) throws -> Data {

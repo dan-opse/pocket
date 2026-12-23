@@ -25,7 +25,9 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
     /// with dots between the parts.
     var id: String
     var tool: String
-    /// Everything the tool was given, so nothing is hidden from the person allowing it.
+    /// The plan Claude wants a yes to, in Markdown. Nil for anything else.
+    var plan: String?
+    /// Everything else the tool was given, so nothing is hidden from the person allowing it.
     var details: String
     /// Empty when this is a permission.
     var questions: [Question]
@@ -35,11 +37,16 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
     /// Reads every open request, oldest first, and deletes what scripts that were stopped left behind.
     static func readAll(in folder: URL) -> [AgentRequest] {
         let files = (try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: [.creationDateKey], options: .skipsHiddenFiles
+            at: folder, includingPropertiesForKeys: [.creationDateKey, .isRegularFileKey], options: .skipsHiddenFiles
         )) ?? []
         let requests = files.compactMap { file -> (AgentRequest, Date)? in
+            // Anything else in here isn't Pocket's, so it is never touched.
+            guard isFromScript(file) else { return nil }
             // The question, the same while it is being written, and your answer.
-            guard ["json", "new", "answer"].contains(file.pathExtension) else { return nil }
+            guard ["json", "new", "answer"].contains(file.pathExtension) else {
+                removeIfForgotten(file)
+                return nil
+            }
             guard isScriptWaiting(file.deletingPathExtension().lastPathComponent) else {
                 try? FileManager.default.removeItem(at: file)
                 return nil
@@ -50,6 +57,25 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
         return requests.sorted { $0.1 < $1.1 }.map(\.0)
     }
 
+    /// True for a plain file named the way the script does it: claude-<session>.<helper agent>.<checksum>.<process id>
+    private static func isFromScript(_ file: URL) -> Bool {
+        let parts = file.deletingPathExtension().lastPathComponent.split(separator: ".", omittingEmptySubsequences: false)
+        // A count of requests left is about several processes, so its name has none.
+        return parts.count == (file.pathExtension == "left" ? 3 : 4) && parts[0].hasPrefix("claude-")
+            && parts[2...].allSatisfy { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }
+            // False for folders and links.
+            && (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+    }
+
+    /// The script marks requests answered here, and clears the marks itself unless its agent was stopped by force.
+    private static func removeIfForgotten(_ file: URL) {
+        guard ["passed", "left"].contains(file.pathExtension),
+              let made = try? file.resourceValues(forKeys: [.creationDateKey]).creationDate,
+              made.timeIntervalSinceNow < -86_400
+        else { return }
+        try? FileManager.default.removeItem(at: file)
+    }
+
     init?(file: URL) {
         guard let event = Self.event(in: file),
               let tool = event["tool_name"] as? String,
@@ -57,7 +83,8 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
         else { return nil }
         id = file.deletingPathExtension().lastPathComponent
         self.tool = tool
-        details = Self.describe(input)
+        plan = tool == "ExitPlanMode" ? input["plan"] as? String : nil
+        details = Self.describe(plan == nil ? input : input.filter { $0.key != "plan" })
         questions = tool == "AskUserQuestion" ? Self.questions(in: input) : []
         // Questions in a layout Pocket doesn't know are left to the terminal.
         if tool == "AskUserQuestion", questions.isEmpty { return nil }
@@ -82,8 +109,18 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
             decision = ["behavior": "allow", "updatedInput": input]
         }
         let reply = ["hookSpecificOutput": ["hookEventName": "PermissionRequest", "decision": decision]]
-        try JSONSerialization.data(withJSONObject: reply)
-            .write(to: folder.appending(path: "\(id).answer"), options: .atomic)
+        try Self.save(JSONSerialization.data(withJSONObject: reply), as: folder.appending(path: "\(id).answer"))
+    }
+
+    /// Written aside for you alone to read, then renamed, so the script never sees half an answer.
+    private static func save(_ data: Data, as file: URL) throws {
+        let temporary = file.deletingPathExtension().appendingPathExtension("new")
+        guard FileManager.default.createFile(atPath: temporary.path, contents: data, attributes: [.posixPermissions: 0o600]),
+              rename(temporary.path, file.path) == 0
+        else {
+            try? FileManager.default.removeItem(at: temporary)
+            throw CocoaError(.fileWriteUnknown)
+        }
     }
 
     // MARK: - Reading

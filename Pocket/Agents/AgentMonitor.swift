@@ -47,13 +47,8 @@ final class AgentMonitor {
     func start() {
         guard tasks.isEmpty else { return }
         installer.updateInstalledFiles()
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        makePrivate([folder.deletingLastPathComponent(), folder, requests])
         try? "\(getpid())\n".write(to: openMarker, atomically: true, encoding: .utf8)
-
-        // The hook does this too, and also keeps it to you alone.
-        try? FileManager.default.createDirectory(
-            at: requests, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
-        )
 
         // Every reason to look goes through one queue. Extra ones that arrive during a look become a single next look.
         let (looks, queue) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
@@ -99,6 +94,15 @@ final class AgentMonitor {
         sessions = []
     }
 
+    /// These hold what agents ask and where you work. Folders that were already there may be open to others.
+    private func makePrivate(_ folders: [URL]) {
+        let files = FileManager.default
+        for folder in folders {
+            try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        }
+    }
+
     /// Hides a finished or waiting session until it changes again.
     func dismiss(_ session: AgentSession) {
         dismissed[session.id] = session.updatedAt
@@ -128,7 +132,7 @@ final class AgentMonitor {
         guard let terminal = session.terminal else { throw AgentError.noTerminal }
         // Checked first, as looking at the prompt may type a space, and again after, as it takes a moment.
         try requireResting(session, in: terminal)
-        try await Orca.requireEmptyPrompt(terminal)
+        try await Orca.requireEmptyPrompt(terminal, mayShowSuggestion: session.kind == .claude)
         try requireResting(session, in: terminal)
         try await Orca.type(message, into: terminal)
     }

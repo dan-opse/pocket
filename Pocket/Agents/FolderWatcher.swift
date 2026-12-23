@@ -16,3 +16,16 @@ final class FolderWatcher {
 
     deinit { source.cancel() }
 }
+
+/// Calls back when a program quits. Like the folder watcher, it costs nothing until then.
+final class ExitWatcher {
+    private let source: DispatchSourceProcess
+
+    init(_ pid: pid_t, onExit: @escaping @Sendable () -> Void) {
+        source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .global(qos: .utility))
+        source.setEventHandler(handler: DispatchWorkItem(block: onExit))
+        source.resume()
+    }
+
+    deinit { source.cancel() }
+}

@@ -1,4 +1,3 @@
-// Adapted from Isle (MIT, (c) 2026 Matthew Hamilton). See Vendor/isle-LICENSE.txt
 import AppKit
 
 /// Owns the notch window: puts it on the right screen and connects it to the pointer and the services.
@@ -53,7 +52,7 @@ final class NotchWindowController {
 
     /// With no screen at all (lid closed) this does nothing; the next screen change calls it again.
     private func placeWindow() {
-        guard let geometry = NotchGeometry.current() else { return }
+        guard let geometry = NotchGeometry.current(preferring: services.settings.screen?.id) else { return }
         if let model {
             model.geometry = geometry
         } else {
@@ -61,23 +60,35 @@ final class NotchWindowController {
         }
         window?.setFrame(geometry.windowFrame, display: true)
         window?.orderFrontRegardless()
+        updatePointer()
     }
 
     private func makeWindow(geometry: NotchGeometry) {
         let model = NotchModel(services: services, geometry: geometry)
         self.model = model
         window = NotchWindow(content: NotchRootView(model: model))
+        window?.onKeyboardChange = { [weak model] in model?.keyboardChanged(isHere: $0) }
         pointer.start { [weak self] in self?.updatePointer() }
-        tasks = [Task { await watchLayout(of: model) }, Task { await watchAlerts(for: model) }]
+        tasks = [Task { await watchLayout(of: model) }, Task { await watchAlerts(for: model) }, Task { await watchChosenScreen() }]
     }
 
     // MARK: Reacting to changes
 
     /// The notch can grow or shrink under a pointer that is standing still.
     private func watchLayout(of model: NotchModel) async {
-        for await _ in Observations({ model.layout }) {
+        for await (_, showsAgents) in Observations({ (model.layout, model.isOpen && model.tab == .agents) }) {
             if Task.isCancelled { return }
+            if !model.isOpen { window?.giveBackKeyboard() }
+            model.services.agents.isShown = showsAgents
             updatePointer()
+        }
+    }
+
+    private func watchChosenScreen() async {
+        let settings = services.settings
+        for await _ in Observations({ settings.screen }) {
+            if Task.isCancelled { return }
+            placeWindow()
         }
     }
 
@@ -89,19 +100,27 @@ final class NotchWindowController {
     }
 
     private func updatePointer() {
-        // A held button means a drag, such as the progress bar. Wait for it to end.
-        guard let model, let window, NSEvent.pressedMouseButtons == 0 else { return }
+        guard let model, let window else { return }
         let point = NSEvent.mouseLocation
-        // This runs on every mouse move, so do nothing more while the pointer stays far from the notch.
-        let isNear = window.frame.insetBy(dx: -Self.hoverMargin, dy: -Self.hoverMargin).contains(point)
-        guard isNear || pointerWasNear else { return }
-        pointerWasNear = isNear
-
-        var shape = model.geometry.frame(for: model.layout)
-        // At the very top of the screen the pointer sits just above the frame.
-        shape.size.height += 2
+        let drawn = model.geometry.frame(for: model.layout)
+        var shape = drawn
+        // At the very top of the screen the pointer sits exactly on the frame's edge, which counts as outside.
+        // Less than a point, as another display may start right above.
+        shape.size.height += 0.5
 
         let hoverArea = model.isOpen ? shape.insetBy(dx: -Self.hoverMargin, dy: -Self.hoverMargin) : shape
+        // A little wider than the notch, so a pointer arriving right on its edge is not missed.
+        let isNear = shape.insetBy(dx: -Self.hoverMargin, dy: -Self.hoverMargin).contains(point)
+        // Only the drawn shape, so that clicks beside it still reach the app underneath.
+        pointer.watch(drawn, below: window)
+        // Mouse moves are only followed around the notch, so Pocket sleeps while you work elsewhere.
+        pointer.follow(isNear || pointerWasNear)
+
+        // A held button means a drag, such as the progress bar. Wait for it to end.
+        guard NSEvent.pressedMouseButtons == 0 else { return }
+        pointerWasNear = isNear
+        pointer.follow(isNear)
+
         model.pointerChanged(isInside: hoverArea.contains(point))
         // The window is bigger than the notch. This is what lets clicks beside it reach the app below.
         window.ignoresMouseEvents = !shape.contains(point)

@@ -29,12 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showSettings() {
         if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(services: services)))
-            window.title = "Pocket Settings"
-            window.styleMask = [.titled, .closable]
-            window.isReleasedWhenClosed = false
-            window.center()
-            settingsWindow = window
+            settingsWindow = SettingsWindow(content: SettingsView(services: services))
         }
         // Pocket has no Dock icon, so it has to ask to come to the front.
         NSApp.activate(ignoringOtherApps: true)

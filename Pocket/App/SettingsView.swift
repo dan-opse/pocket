@@ -1,42 +1,99 @@
 import SwiftUI
 
-/// The Settings window: general choices, music, then one row per agent.
+/// The Settings window, laid out like System Settings: pages on the left, the chosen one on the right.
 struct SettingsView: View {
     let services: Services
     /// Previews pass one that points at a temporary folder.
     var installer = HookInstaller()
+    @State var page = SettingsPage.general
+
+    var body: some View {
+        NavigationSplitView {
+            List(SettingsPage.allCases, selection: Binding { page } set: { page = $0 ?? page }) { page in
+                Label {
+                    Text(page.title)
+                } icon: {
+                    SettingsIcon(page: page, size: 20)
+                }
+            }
+            .toolbar(removing: .sidebarToggle)
+            .navigationSplitViewColumnWidth(min: 190, ideal: 215, max: 280)
+        } detail: {
+            Form {
+                Section { SettingsHeader(page: page).faintScroller() }
+                content
+            }
+            .formStyle(.grouped)
+            // A new form for each page, so each one starts at the top.
+            .id(page)
+            .navigationTitle(page.title)
+            .frame(minWidth: 400)
+        }
+        .frame(minHeight: 360)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch page {
+        case .general: GeneralSettings(settings: services.settings)
+        case .music: MusicSettings(services: services)
+        case .agents: AgentSettings(settings: services.settings, installer: installer)
+        }
+    }
+}
+
+private struct GeneralSettings: View {
+    let settings: AppSettings
+
+    var body: some View {
+        Section { ScreenPicker(settings: settings) }
+        Section { LoginItemRow() }
+    }
+}
+
+private struct MusicSettings: View {
+    let services: Services
 
     var body: some View {
         @Bindable var settings = services.settings
 
-        Form {
-            Section("General") {
-                Toggle("Show Music", isOn: $settings.showMusic)
-                Toggle("Show Agents", isOn: $settings.showAgents)
-                Toggle("Open the notch when an agent needs you", isOn: $settings.openForAlerts)
-                LoginItemRow()
+        Section { Toggle("Show Music in the notch", isOn: $settings.showMusic) }
+        Section {
+            Toggle(isOn: $settings.liveWaveform) {
+                Text("Live waveform")
+                Text("macOS asks for audio recording permission the first time it listens to music that is playing. Nothing is recorded.")
             }
-
-            Section("Music") {
-                Toggle(isOn: $settings.liveWaveform) {
-                    Text("Live waveform")
-                    Text("macOS asks for audio recording permission the first time it listens to music that is playing. Nothing is recorded.")
-                }
-                ErrorNote(message: services.nowPlaying.errorMessage)
-                ErrorNote(message: services.audio.errorMessage)
-            }
-
-            Section("Agents") {
-                Text("Install adds Pocket's hooks to that tool, backing up any settings file it changes, which may be re-indented. Remove takes the hooks out.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                ForEach(AgentKind.allCases) { kind in
-                    AgentHookRow(kind: kind, installer: installer)
-                }
-            }
+            .disabled(!settings.showMusic)
+            ErrorNote(message: services.nowPlaying.errorMessage)
+            ErrorNote(message: services.audio.errorMessage)
         }
-        .formStyle(.grouped)
-        .frame(width: 460, height: 740)
+    }
+}
+
+private struct AgentSettings: View {
+    @Bindable var settings: AppSettings
+    let installer: HookInstaller
+
+    var body: some View {
+        Section { Toggle("Show Agents in the notch", isOn: $settings.showAgents) }
+        Section("Alerts") {
+            Toggle("Open the notch when an agent needs you", isOn: $settings.openForAlerts)
+            Toggle("Keep it open until I deal with it", isOn: $settings.keepAlertsOpen)
+                .disabled(!settings.openForAlerts)
+        }
+        .disabled(!settings.showAgents)
+        Section {
+            ForEach(AgentKind.allCases) { kind in
+                AgentHookRow(kind: kind, installer: installer)
+            }
+        } header: {
+            Text("Hooks")
+        } footer: {
+            Text("Install adds Pocket's hooks to that tool, backing up any settings file it changes, which may be re-indented. Remove takes the hooks out. With Claude's hook you can also answer its questions from the notch.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 

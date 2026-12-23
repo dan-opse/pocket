@@ -1,4 +1,3 @@
-// Adapted from Isle (MIT, (c) 2026 Matthew Hamilton). See Vendor/isle-LICENSE.txt
 import AppKit
 
 /// Where the notch is on the screen, and how big the window around it must be.
@@ -8,7 +7,7 @@ struct NotchGeometry: Equatable {
     let screenFrame: CGRect
 
     static let openWidth: CGFloat = 520
-    /// Tallest the open notch gets below the camera housing.
+    /// Tallest a list gets below the camera housing.
     /// It cuts through the sixth agent row on purpose, to hint that the list scrolls.
     static let maxContentHeight: CGFloat = 188
     /// Spare room so the opening spring can overshoot without being cut off.
@@ -25,9 +24,12 @@ struct NotchGeometry: Equatable {
         min(max(screen.frame.maxY - screen.visibleFrame.maxY, 24), 40)
     }
 
-    /// The built-in screen's notch if there is one, otherwise the screen with the menu bar.
-    static func current() -> NotchGeometry? {
-        let screen = NSScreen.screens.first { housingSize(of: $0) != nil } ?? NSScreen.screens.first
+    /// The screen the user chose. If they chose none, or it is unplugged, the one with a real notch,
+    /// and otherwise the main screen.
+    static func current(preferring screenID: String?) -> NotchGeometry? {
+        let screens = NSScreen.screens
+        let chosen = screenID.flatMap { id in screens.first { $0.permanentID == id } }
+        let screen = chosen ?? screens.first { housingSize(of: $0) != nil } ?? screens.first
         return screen.map { NotchGeometry(screen: $0) }
     }
 
@@ -45,7 +47,7 @@ struct NotchGeometry: Equatable {
     var windowFrame: CGRect {
         frame(for: NotchLayout(size: CGSize(
             width: Self.openWidth + Self.springRoom * 2,
-            height: notchSize.height + Self.maxContentHeight + Self.springRoom
+            height: notchSize.height + max(Self.maxContentHeight, AgentDetailView.height) + Self.springRoom
         )))
     }
 

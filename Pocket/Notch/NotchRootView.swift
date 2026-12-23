@@ -1,4 +1,3 @@
-// Adapted from Isle (MIT, (c) 2026 Matthew Hamilton). See Vendor/isle-LICENSE.txt
 import SwiftUI
 
 /// Draws the black shape at its current size, with the closed or open content inside.

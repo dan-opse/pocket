@@ -50,15 +50,20 @@ struct HookEditor {
     }
 
     private func entry(for event: HookRecipe.Event) -> OrderedJSON {
-        // Quoted, in case the home folder's name has a space or quote in it.
-        let quotedScript = "'" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"
-        let command = OrderedJSON.string("\(quotedScript) \(kind.rawValue) \(event.state)")
-        let timeout = OrderedJSON.number(recipe.timeout)
+        let command = OrderedJSON.string(commandStart + event.state)
+        let timeout = OrderedJSON.number(event.timeout ?? recipe.timeout)
         guard recipe.isGrouped else { return .object(["command": command, "timeout": timeout]) }
 
         let hooks = OrderedJSON.array([.object(["type": .string("command"), "command": command, "timeout": timeout])])
         guard let matcher = event.matcher else { return .object(["hooks": hooks]) }
         return .object(["matcher": .string(matcher), "hooks": hooks])
+    }
+
+    /// Every command Pocket writes: this, then a state.
+    private var commandStart: String {
+        // Quoted, in case the home folder's name has a space or quote in it.
+        let quotedScript = "'" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        return "\(quotedScript) \(kind.rawValue) "
     }
 
     /// The entry minus Pocket's hook, or nil if nothing else was in it.
@@ -72,7 +77,11 @@ struct HookEditor {
         return trimmed
     }
 
+    /// Matches the whole command, so a hook of your own that only mentions the script is left alone.
     private func isPocket(_ hook: OrderedJSON) -> Bool {
-        hook["command"]?.text?.contains("/.pocket/bin/pocket-hook.sh") == true
+        guard let command = hook["command"]?.text, command.hasPrefix(commandStart) else { return false }
+        // Any state, not just today's, so hooks from an older version of Pocket are found too.
+        let state = command.dropFirst(commandStart.count)
+        return !state.isEmpty && state.allSatisfy { $0.isLetter || $0 == "_" }
     }
 }

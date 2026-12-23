@@ -5,11 +5,14 @@
 # Usage: pocket-hook.sh <agent> <state>      (the event's JSON arrives on stdin)
 # States: working, needs_approval, done, failed, idle, or remove to delete the note.
 #
-# It saves only the state, folder, tool name, helper agent id, process id and time. Prompts, commands
-# and file contents are never saved. It prints nothing and always exits 0, because
-# agents read a hook's output and exit code as instructions.
+# The note holds only the state, folder, tool name, helper agent id, process id and time.
+# When Claude asks for something, the whole question also goes in ~/.pocket/requests until it is
+# answered, so the notch can show it. Prompts and replies are never saved.
+#
+# Agents read a hook's output and exit code as instructions. So it always exits 0, and prints
+# nothing except an answer you gave in the notch.
 
-exec >/dev/null 2>&1
+exec 3>&1 >/dev/null 2>&1
 trap 'exit 0' HUP INT TERM
 export PATH=/usr/bin:/bin LC_ALL=C
 umask 077
@@ -17,12 +20,21 @@ umask 077
 kind=$1
 state=$2
 folder_of_notes="$HOME/.pocket/sessions"
+folder_of_requests="$HOME/.pocket/requests"
 
 # Prints one text value from the event, or from other JSON if given, or nothing.
 # plutil ships with macOS and reads JSON.
 field() {
     local value
-    value=$(printf '%s' "${2:-$event}" | plutil -extract "$1" raw -expect string -o - -) && printf '%s' "$value"
+    value=$(printf '%s' "${2:-$readable_event}" | plutil -extract "$1" raw -expect string -o - -) && printf '%s' "$value"
+}
+
+# Like field, but cut down to a short, plain name that is safe in a note.
+name_field() {
+    local value
+    value=$(field "$@")
+    value=${value//[^A-Za-z0-9 ._:-]/_}
+    printf '%s' "${value:0:80}"
 }
 
 # Prints the agent's process id: the nearest parent that isn't just a shell running us.
@@ -72,7 +84,7 @@ should_keep_note() {
     esac
 }
 
-save_note() {
+write_note() {
     local folder pid temporary="$folder_of_notes/.$name.$$"
     pid=$(agent_pid)
     # The agent has quit. Process 1 is macOS itself, so its note would never be cleaned up.
@@ -87,11 +99,117 @@ save_note() {
         mv -f "$temporary" "$folder_of_notes/$name.json" || rm -f "$temporary"
 }
 
+# Writes the note, then checks it is still right. Hooks run at the same time, so a question may have
+# come or gone meanwhile. Whoever writes last also checks last, so no lock is needed.
+save_note() {
+    local wanted=$state
+    write_note
+    while true; do
+        if has_open_request; then
+            [ "$state" = needs_approval ] && return
+            state=needs_approval
+            tool=$(name_field tool_name "$(cat "$open_request")")
+            helper=$(name_field agent_id "$(cat "$open_request")")
+        else
+            [ "$state" = "$wanted" ] && return
+            state=$wanted
+        fi
+        write_note
+    done
+}
+
+# True if this session has a question in the notch without an answer yet. Sets open_request to its file.
+# Requests are named <session>.<helper agent>.<checksum of what it asks>.<waiting script's process id>.
+has_open_request() {
+    local pid
+    for open_request in "$folder_of_requests/$name".*.json; do
+        pid=${open_request%.json}
+        [ ! -f "${open_request%.json}.answer" ] && kill -0 "${pid##*.}" && return
+    done
+    return 1
+}
+
+# Prints the start of the name for a request from this event's agent. Main agents have an empty part.
+agent_requests() { printf '%s' "$folder_of_requests/$name.${helper//[^A-Za-z0-9_-]/_}"; }
+
+# Prints a checksum of what the tool was given, which tells apart several uses of one tool.
+input_checksum() {
+    local input=
+    # Once answered, a question's input holds the answers too. So only compare what was asked.
+    [ "$tool" = AskUserQuestion ] && input=$(printf '%s' "$readable_event" | plutil -extract tool_input.questions json -r -o - -)
+    [ -n "$input" ] || input=$(printf '%s' "$readable_event" | plutil -extract tool_input json -r -o - -)
+    input=$(printf '%s' "$tool $input" | cksum)
+    printf '%s' "${input%% *}"
+}
+
+# Ends the waits this event shows are over, by deleting their requests. True if there were any.
+end_requests() {
+    local file ended=1
+    has_open_request || return
+    case "$event_name:$state" in
+        UserPromptSubmit:* | *:failed | *:idle | *:remove) set -- "$folder_of_requests/$name".*.json ;;
+        # A helper agent in the background can still be waiting when the main one stops.
+        PostToolBatch:* | Stop:*) set -- "$(agent_requests)".*.json ;;
+        PostToolUse:* | PostToolUseFailure:*)
+            set -- "$(agent_requests).$(input_checksum)".*.json
+            set -- "$1" ;; # One use of a tool ends one wait, even if two ask the same.
+        *) return 1 ;;
+    esac
+    for file in "$@"; do
+        [ -f "$file" ] && rm -f "$file" && ended=0
+    done
+    return "$ended"
+}
+
+# True while Pocket is open. It keeps its process id in this file.
+pocket_is_open() {
+    local pid
+    read -r pid < "$HOME/.pocket/answering" && [ "$pid" -gt 1 ] && kill -0 "$pid"
+}
+
+# True when a person started this Claude in a terminal. Scripts that run Claude have no question on
+# screen, so waiting would only hold them up.
+has_person_at_terminal() {
+    local session
+    session=$(cat "$HOME/.claude/sessions/$(agent_pid).json")
+    [ "$(field entrypoint "$session")" = cli ]
+}
+
+# Shows Claude's question in the notch and passes on your answer. Claude asks in the terminal at
+# the same time, and whichever is answered first counts. Without an answer this prints nothing.
+ask_in_notch() {
+    local agent
+    agent=$(agent_pid)
+    request="$(agent_requests).$(input_checksum).$$" # Not local, so the clean-up below still knows it.
+    trap 'rm -f "$request.json" "$request.answer" "$request.new"' EXIT
+    mkdir -p "$folder_of_requests"
+    # An answer already here was left by an older script that had the same process id.
+    rm -f "$request.answer"
+    printf '%s' "$event" > "$request.new" && mv -f "$request.new" "$request.json"
+    save_note
+
+    # The request is deleted when the session moves on, such as when you answer in the terminal.
+    # Stop just before Claude's own limit of an hour.
+    while [ "$SECONDS" -lt 3590 ] && [ -f "$request.json" ] && pocket_is_open && kill -0 "$agent"; do
+        if [ -f "$request.answer" ]; then
+            # The note already says so if another question is still open.
+            state=working
+            has_open_request || save_note
+            cat "$request.answer" >&3
+            return
+        fi
+        sleep 0.3
+    done
+}
+
 main() {
     case "$kind" in claude | codex | gemini | grok | cursor | opencode) ;; *) return ;; esac
     case "$state" in working | needs_approval | done | failed | idle | remove) ;; *) return ;; esac
     [ -t 0 ] && return # Run by hand, so there is no event to read.
     event=$(cat)
+    # plutil can't read text with a zero character in it, so leave those out when looking things up.
+    readable_event=$event
+    [[ $event == *'\u0000'* ]] && readable_event=$(printf '%s' "$event" | sed -E 's/(\\\\)|\\u0000/\1/g')
 
     # Grok also runs the hooks in Claude's and Cursor's settings. Those are still Grok.
     [ -n "$GROK_HOOK_EVENT" ] && kind=grok
@@ -104,31 +222,38 @@ main() {
     name="$kind-${id:0:100}"
 
     # Which helper agent this came from. Empty for the main one.
-    if [ "$kind" = grok ]; then helper=$(field subagentType); else helper=$(field agent_id); fi
-    helper=${helper//[^A-Za-z0-9 ._:-]/_}
-    helper=${helper:0:80}
+    if [ "$kind" = grok ]; then helper=$(name_field subagentType); else helper=$(name_field agent_id); fi
     event_name=$(field hook_event_name)
 
     tool=
     case "$state" in
-        working | needs_approval)
-            tool=$(field tool_name)
-            tool=${tool//[^A-Za-z0-9 ._:-]/_}
-            tool=${tool:0:80} ;;
+        working | needs_approval) tool=$(name_field tool_name) ;;
         # A helper agent finishing doesn't mean the main one has.
         *) [ -n "$helper" ] && return ;;
     esac
-    case "$event_name:$state" in
-        PermissionRequest:* | *:failed | *:idle | *:remove) ;;
-        *) should_keep_note && return ;;
-    esac
+    if [ "$event_name" != PermissionRequest ]; then
+        end_requests
+        local has_ended=$?
+        # Other questions may still be open, and then the note already says so.
+        has_open_request && return
+        case "$has_ended:$state" in
+            0:* | *:failed | *:idle | *:remove) ;;
+            *) should_keep_note && return ;;
+        esac
+    fi
 
     # Cursor has one stop event and says in it how the turn went.
     if [ "$kind" = cursor ] && [ "$state" = done ]; then
         case "$(field status)" in error) state=failed ;; aborted) state=idle ;; esac
     fi
 
-    if [ "$state" = remove ]; then rm -f "$folder_of_notes/$name.json"; else save_note; fi
+    if [ "$state" = remove ]; then
+        rm -f "$folder_of_notes/$name.json"
+    elif [ "$kind:$event_name" = claude:PermissionRequest ] && pocket_is_open && has_person_at_terminal; then
+        ask_in_notch
+    else
+        save_note
+    fi
 }
 
 main "$@"

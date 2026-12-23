@@ -1,5 +1,4 @@
 #!/bin/bash
-# Adapted from Isle (MIT, (c) 2026 Matthew Hamilton). See Vendor/isle-LICENSE.txt
 #
 # Builds MediaRemoteAdapter.framework from upstream source into Vendor/,
 # alongside the Perl script that drives it. An Xcode build phase copies both

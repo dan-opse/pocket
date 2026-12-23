@@ -1,4 +1,3 @@
-// Adapted from Isle (MIT, (c) 2026 Matthew Hamilton). See Vendor/isle-LICENSE.txt
 import SwiftUI
 
 /// The notch outline: the top corners flare out into the screen edge, the bottom ones are round.

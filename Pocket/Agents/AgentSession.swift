@@ -72,11 +72,21 @@ nonisolated struct AgentSession: Identifiable, Equatable {
     /// Short detail, such as the tool in use.
     var detail: String?
     var updatedAt: Date
+    var pid: pid_t = 0
+    /// When its program started, to tell it from a later one given the same number.
+    var startedAt: Date?
+    /// Its tab's name in Orca, or the name Claude gave the chat.
+    var title: String?
+    /// The Orca terminal it runs in, if it does.
+    var terminal: String?
+    /// What it is asking, when Pocket can pass on the answer.
+    var request: AgentRequest?
 
+    var displayName: String { title ?? kind.name }
     var projectName: String? { folder.map { ($0 as NSString).lastPathComponent } }
 
     static let samples = [
-        AgentSession(id: "1", kind: .claude, state: .needsApproval, folder: "/tmp/pocket", detail: "Bash", updatedAt: .now),
+        AgentSession(id: "1", kind: .claude, state: .needsApproval, folder: "/tmp/pocket", detail: "Bash", updatedAt: .now, title: "Fix the login page"),
         AgentSession(id: "2", kind: .codex, state: .working, folder: "/tmp/portfolio", detail: nil, updatedAt: .now),
         AgentSession(id: "3", kind: .grok, state: .running, folder: nil, detail: nil, updatedAt: .now),
     ]

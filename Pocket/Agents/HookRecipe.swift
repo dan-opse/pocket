@@ -9,11 +9,14 @@ struct HookRecipe {
         var state: String
         /// Only run for this kind of event. Nil means always.
         var matcher: String?
+        /// Replaces the recipe's own timeout.
+        var timeout: Int?
 
-        init(_ name: String, _ state: String, only matcher: String? = nil) {
+        init(_ name: String, _ state: String, only matcher: String? = nil, timeout: Int? = nil) {
             self.name = name
             self.state = state
             self.matcher = matcher
+            self.timeout = timeout
         }
     }
 
@@ -50,7 +53,8 @@ extension HookRecipe {
         Event("SessionStart", "idle", only: realStarts),
         Event("UserPromptSubmit", "working"),
         Event("PreToolUse", "working"),
-        Event("PermissionRequest", "needs_approval"),
+        // The hook waits here for an answer from the notch. Claude shows its own question at the same time.
+        Event("PermissionRequest", "needs_approval", timeout: 3600),
         // Claude asks for network access without a PermissionRequest. This one comes after about 6 seconds.
         Event("Notification", "needs_approval", only: "permission_prompt"),
         Event("PostToolUse", "working"),

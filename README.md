@@ -11,7 +11,9 @@ It is a personal project, built to be used every day and to learn Swift and Swif
 - **Volume.** A slider in the Music tab sets the Mac's output volume.
 - **Waveform.** Bars that move with the music. The live version that follows the real audio is optional and off by default.
 - **Agent status.** Shows whether your AI coding tools are working, finished or waiting for you. It knows about Claude, Codex, Gemini, Grok, Cursor and OpenCode. How much it can show depends on what each tool allows. Cursor cannot report that it needs approval, and Codex and Gemini cannot report failures.
-- **Settings.** Choose what appears, open the notch for alerts, and launch at login.
+- **Answer from the notch.** Click an agent to see what it is working on. With Claude's hook installed you can allow or deny a request, answer a question or type your own. Agents running in Orca show their tab names, and you can message them once they are done.
+- **Go to agent.** Jumps to the agent's Orca tab, or to its app for agents running elsewhere.
+- **Settings.** Choose what appears and on which display, open the notch for alerts, and launch at login.
 
 **Planned:** a file converter (drop a file on the notch and pick an output type). It is not built yet.
 
@@ -34,7 +36,9 @@ Pocket has no Dock icon. Look for the tray icon in the menu bar to open Settings
   - Install adds several hooks, one for each event Pocket follows, and puts a small script in `~/.pocket/bin`. Grok and OpenCode get a file of Pocket's own.
   - Before changing an existing settings file, Pocket backs it up. The file is saved with two-space indents.
   - Remove takes Pocket's hooks out. It does not restore the old layout, and it may drop an event list that was already empty. The script and backups stay.
-  - While you use a hooked tool, `~/.pocket/sessions` holds its state, project folder path and tool name. Prompts, commands and file contents are not saved.
+  - While you use a hooked tool, `~/.pocket/sessions` holds its state, project folder path and tool name.
+  - When Claude asks for permission or asks you a question, the full request (which can include a command or file contents) is kept in `~/.pocket/requests` until it is answered, then deleted. Pocket only answers when you click or press Return.
+- **Chat previews.** While you look at a Claude agent, Pocket reads the end of its chat from `~/.claude`. It keeps no copy.
 - **Launch at login.** Off unless you turn it on.
 
 ### The App Sandbox is off
@@ -77,5 +81,5 @@ flowchart LR
 
 ## Credits
 
-- Pocket is inspired by, and partly adapted from, [Isle](https://github.com/matthewhamilton3141/isle) by Matthew Hamilton (MIT). See `Vendor/isle-LICENSE.txt`. Files with substantial reused code say so at the top.
+- Pocket is inspired by, and partly adapted from, [Isle](https://github.com/matthewhamilton3141/isle) by Matthew Hamilton (MIT). See `Vendor/isle-LICENSE.txt`.
 - [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3-Clause). See `Vendor/mediaremote-adapter/mediaremote-adapter-LICENSE.txt`.

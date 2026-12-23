@@ -1,4 +1,3 @@
-// Adapted from Isle (MIT, (c) 2026 Matthew Hamilton). See Vendor/isle-LICENSE.txt
 import Foundation
 
 /// Loudness of the music in a few pitch bands, for the waveform.

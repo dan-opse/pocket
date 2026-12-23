@@ -26,7 +26,11 @@ struct CollapsedView: View {
 
     @ViewBuilder private func left(_ content: CollapsedContent) -> some View {
         if content.hasMusic {
-            CoverView(artwork: model.services.nowPlaying.artwork, size: CollapsedContent.coverSize, cornerRadius: 5)
+            HStack(spacing: CollapsedContent.spacing) {
+                CoverView(artwork: model.services.nowPlaying.artwork, size: CollapsedContent.coverSize, cornerRadius: 5)
+                WaveformView(nowPlaying: model.services.nowPlaying, audio: model.services.audio)
+                    .frame(width: CollapsedContent.waveformWidth, height: 16)
+            }
         } else if let session = content.session {
             Circle()
                 .fill(session.kind.color)
@@ -35,15 +39,9 @@ struct CollapsedView: View {
         }
     }
 
-    private func right(_ content: CollapsedContent) -> some View {
-        HStack(spacing: CollapsedContent.spacing) {
-            if content.hasMusic {
-                WaveformView(nowPlaying: model.services.nowPlaying, audio: model.services.audio)
-                    .frame(width: CollapsedContent.waveformWidth, height: 16)
-            }
-            if let session = content.session {
-                AgentGlyph(state: session.state, size: CollapsedContent.glyphSize)
-            }
+    @ViewBuilder private func right(_ content: CollapsedContent) -> some View {
+        if let session = content.session {
+            AgentGlyph(state: session.state, size: CollapsedContent.glyphSize)
         }
     }
 
@@ -51,7 +49,7 @@ struct CollapsedView: View {
     private func summary(_ content: CollapsedContent) -> String {
         var parts = ["Pocket"]
         if let track = model.track { parts.append("\(track.title), \(track.artist)") }
-        if let session = content.session { parts.append("\(session.kind.name), \(session.state.label)") }
+        if let session = content.session { parts.append("\(session.displayName), \(session.state.label)") }
         return parts.joined(separator: ". ")
     }
 }

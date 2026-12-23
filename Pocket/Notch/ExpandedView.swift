@@ -21,13 +21,25 @@ struct ExpandedView: View {
             TabBar(model: model)
             Spacer()
             if model.tab == .music { VolumeControl() }
+            if model.tab == .agents, let session = model.sessionToAttend {
+                PillButton(label: "Go to agent", symbol: "arrow.up.forward") {
+                    Task { try? await model.services.agents.show(session) }
+                }
+                .help(session.displayName)
+            }
         }
     }
 
     @ViewBuilder private var page: some View {
         switch model.tab {
-        case .music: MusicView(track: model.track, nowPlaying: model.services.nowPlaying)
-        case .agents: AgentsView(sessions: model.sessions, dismiss: model.services.agents.dismiss)
+        case .music: MusicView(track: model.track, nowPlaying: model.services.nowPlaying, audio: model.services.audio)
+        case .agents:
+            if let session = model.openedSession {
+                AgentDetailView(session: session, agents: model.services.agents) { model.backToList() }
+                    .id(session.id)
+            } else {
+                AgentsView(sessions: model.sessions, agents: model.services.agents) { model.openedSessionID = $0.id }
+            }
         case nil: EmptyView()
         }
     }

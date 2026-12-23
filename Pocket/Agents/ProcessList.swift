@@ -8,14 +8,23 @@ nonisolated enum ProcessList {
         var parent: pid_t
         var hasTerminal: Bool
         var startedAt: Date
+        /// The program's short name. It changes when a shell hands its process over to another program.
+        var name: String
+        /// Paused, such as with Control-Z.
+        var isStopped: Bool
+        /// Whether what is typed in its terminal goes to it, and not to the shell or another program.
+        var isInFront: Bool
 
         init(_ info: kinfo_proc) {
             pid = info.kp_proc.p_pid
             parent = info.kp_eproc.e_ppid
             // macOS uses -1 for "no terminal".
             hasTerminal = info.kp_eproc.e_tdev != -1
+            isStopped = info.kp_proc.p_stat == SSTOP
+            isInFront = hasTerminal && info.kp_eproc.e_tpgid == info.kp_eproc.e_pgid
             let start = info.kp_proc.p_starttime
             startedAt = Date(timeIntervalSince1970: Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000)
+            name = withUnsafeBytes(of: info.kp_proc.p_comm) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         }
     }
 
@@ -29,15 +38,27 @@ nonisolated enum ProcessList {
 
     /// The command that started a program, split into words.
     static func arguments(of pid: pid_t) -> [String] {
+        // The environment follows, and may hold secrets, so stop at the last word.
+        let (count, words) = startInfo(of: pid)
+        return words.prefix(count).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// One named setting a program was started with. The rest may hold secrets, so they are never decoded.
+    static func environmentValue(_ name: String, of pid: pid_t) -> String? {
+        let (count, words) = startInfo(of: pid)
+        let start = Array("\(name)=".utf8)
+        return words.dropFirst(count).first { $0.starts(with: start) }
+            .map { String(decoding: $0.dropFirst(start.count), as: UTF8.self) }
+    }
+
+    /// The command's words, how many there are, and after them the environment.
+    private static func startInfo(of pid: pid_t) -> (count: Int, words: [ArraySlice<UInt8>]) {
         // The reply is: the word count (4 bytes), the program's path, some zeros, then each word ending in a zero.
         let reply: [UInt8] = read([CTL_KERN, KERN_PROCARGS2, pid], filler: 0)
-        guard reply.count > 4 else { return [] }
+        guard reply.count > 4 else { return (0, []) }
         let count = reply.withUnsafeBytes { Int($0.loadUnaligned(as: Int32.self)) }
         let afterPath = reply.dropFirst(4).drop { $0 != 0 }.drop { $0 == 0 }
-        // The environment follows, and may hold secrets, so stop at the last word.
-        return afterPath.split(separator: 0, maxSplits: count, omittingEmptySubsequences: false)
-            .prefix(count)
-            .map { String(decoding: $0, as: UTF8.self) }
+        return (count, afterPath.split(separator: 0, omittingEmptySubsequences: false))
     }
 
     /// The folder a program is working in.

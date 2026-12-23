@@ -4,6 +4,8 @@ import SwiftUI
 struct AgentHookRow: View {
     let kind: AgentKind
     let installer: HookInstaller
+    /// Goes up after every change. The rows share one script, so a change to one can fix another.
+    @Binding var changes: Int
 
     /// Read from disk after the row appears, never while drawing it.
     @State private var status: HookStatus?
@@ -19,6 +21,7 @@ struct AgentHookRow: View {
             ErrorNote(message: failure)
         }
         .onAppear(perform: refresh)
+        .onChange(of: changes) { refresh() }
         // The tool's settings may have changed while Pocket was in the background.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refresh()
@@ -32,7 +35,6 @@ struct AgentHookRow: View {
         case .notInstalled: "Hook not installed"
         case .installed: "Hook installed"
         case .incomplete: "Part of the hook is missing or was changed"
-        case .unsupported: "Shows open or closed only"
         case .error(let message): message
         }
     }
@@ -73,7 +75,7 @@ struct AgentHookRow: View {
         } catch {
             failure = error.localizedDescription
         }
-        refresh()
+        changes += 1
     }
 
     private func refresh() {

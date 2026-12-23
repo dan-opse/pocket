@@ -12,6 +12,20 @@ nonisolated enum Orca {
         return id
     }
 
+    /// Whether the terminal this program runs in is the Orca tab itself. Inside tmux or screen a program
+    /// has a terminal of its own, and keeps running there while the tab shows something else.
+    static func ownsTerminal(of process: ProcessList.Entry) -> Bool {
+        var current = process
+        // The limit guards against a loop, since programs can come and go while we look.
+        for _ in 0..<50 {
+            guard let parent = ProcessList.entry(for: current.parent) else { return false }
+            // The first one outside the terminal is the program that opened it.
+            if parent.terminalDevice != process.terminalDevice { return parent.name.lowercased().hasPrefix("orca") }
+            current = parent
+        }
+        return false
+    }
+
     /// Every tab's name, by terminal id.
     @concurrent static func tabNames() async -> [String: String]? {
         struct Reply: Decodable {
@@ -44,6 +58,18 @@ nonisolated enum Orca {
         // Whatever was found, the space has to go again before anything else is typed.
         guard press("\u{7F}", in: terminal) else { throw AgentError.orcaRefused }
         guard isSuggestion else { throw SendError.draft }
+    }
+
+    /// Refuses if Orca sees no agent in this tab. A terminal id can be copied along with the rest of a
+    /// shell's settings, and would then lead to some other tab, where a shell would run the message.
+    @concurrent static func requireAgent(in terminal: String) async throws {
+        struct Reply: Decodable {
+            struct Result: Decodable { var terminal: Tab }
+            struct Tab: Decodable { var agentIdentity: String? }
+            var result: Result
+        }
+        guard let data = run(["terminal", "show", "--terminal", terminal, "--json"]) else { throw AgentError.orcaRefused }
+        guard try JSONDecoder().decode(Reply.self, from: data).result.terminal.agentIdentity != nil else { throw SendError.notInFront }
     }
 
     private static func draftVanishes(in terminal: String) async -> Bool {
@@ -134,12 +160,14 @@ nonisolated enum AppWindow {
 nonisolated enum SendError: LocalizedError {
     case gone
     case notInFront
+    case nested
     case draft
 
     var errorDescription: String? {
         switch self {
         case .gone: "This agent has closed, so nothing was sent."
         case .notInFront: "This agent is paused or something else is using its terminal, so nothing was sent."
+        case .nested: "This agent runs inside tmux or a similar tool, so Pocket can't be sure a message would reach it. Nothing was sent."
         case .draft: "There is unsent text in this agent's prompt. Send or clear it there first."
         }
     }

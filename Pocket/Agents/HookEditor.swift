@@ -8,7 +8,9 @@ struct HookEditor {
     let script: String
 
     func isInstalled(in settings: OrderedJSON) -> Bool {
-        recipe.events.allSatisfy { settings["hooks"]?[$0.name]?.items?.contains(entry(for: $0)) == true }
+        recipe.events.allSatisfy { event in
+            settings["hooks"]?[event.name]?.items?.contains(where: entry(for: event).means) == true
+        }
     }
 
     /// Returns false if the hooks aren't laid out in a way Pocket understands.
@@ -22,7 +24,7 @@ struct HookEditor {
             let entry = entry(for: event)
             let current = hooks[event.name]?.items ?? []
             // Leave a correct entry in place. Codex remembers which hooks you trust by their position.
-            if !current.contains(entry) {
+            if !current.contains(where: entry.means) {
                 hooks[event.name] = .array(current.compactMap(withoutPocket) + [entry])
             }
         }

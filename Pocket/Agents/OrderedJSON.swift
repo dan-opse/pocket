@@ -48,6 +48,22 @@ enum OrderedJSON: Equatable {
         }
     }
 
+    /// Whether both say the same, whatever the order of their keys and the spelling of their text.
+    func means(_ other: OrderedJSON) -> Bool {
+        switch (self, other) {
+        case (.object(let mine), .object(let theirs)):
+            mine.count == theirs.count && mine.allSatisfy { member in
+                Self.unquoted(member.rawKey).flatMap { other[$0] }.map(member.value.means) ?? false
+            }
+        case (.array(let mine), .array(let theirs)):
+            mine.count == theirs.count && zip(mine, theirs).allSatisfy { $0.means($1) }
+        case (.raw, .raw):
+            self == other || (text != nil && text == other.text)
+        default:
+            false
+        }
+    }
+
     private static func quoted(_ text: String) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .withoutEscapingSlashes

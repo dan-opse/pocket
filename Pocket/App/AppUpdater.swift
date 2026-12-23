@@ -10,8 +10,11 @@ final class AppUpdater: NSObject {
     /// Why Pocket can't replace itself from where it is now. Nil when it can.
     let blocked = AppUpdater.reasonBlocked(at: Bundle.main.bundleURL)
 
+    private(set) var isRunning = false
     private(set) var canCheck = false
     private(set) var lastChecked: Date?
+    /// The last check ended without reading the list of versions, such as when offline.
+    private(set) var lastCheckFailed = false
     private(set) var failure: String?
     /// A newer version that an automatic check found and you have not looked at yet.
     private(set) var found: String?
@@ -25,6 +28,7 @@ final class AppUpdater: NSObject {
     }
 
     @ObservationIgnored private var controller: SPUStandardUpdaterController?
+    @ObservationIgnored private var hasReadFeed = false
     @ObservationIgnored private var canCheckObserver: NSKeyValueObservation?
     private var sparkle: SPUUpdater? { controller?.updater }
 
@@ -42,6 +46,7 @@ final class AppUpdater: NSObject {
         checksAutomatically = sparkle.automaticallyChecksForUpdates
         lastChecked = sparkle.lastUpdateCheckDate
         self.controller = controller
+        isRunning = true
         canCheckObserver = sparkle.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] sparkle, _ in
             // Sparkle changes this on the main thread only.
             MainActor.assumeIsolated { self?.canCheck = sparkle.canCheckForUpdates }
@@ -66,7 +71,14 @@ final class AppUpdater: NSObject {
 
 extension AppUpdater: SPUUpdaterDelegate {
     func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?) {
-        lastChecked = updater.lastUpdateCheckDate
+        lastCheckFailed = !hasReadFeed
+        // Sparkle also moves its date on when a check fails.
+        if hasReadFeed { lastChecked = updater.lastUpdateCheckDate }
+        hasReadFeed = false
+    }
+
+    func updater(_ updater: SPUUpdater, didFinishLoading appcast: SUAppcast) {
+        hasReadFeed = true
     }
 }
 

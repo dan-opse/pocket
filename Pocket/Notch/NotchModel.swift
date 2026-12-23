@@ -17,6 +17,8 @@ final class NotchModel {
     private var pointerIsInside = false
     /// True while the notch is open because an agent asked, not because of the pointer.
     private var openedByAlert = false
+    /// True when an agent asked while you were typing. It is shown once you are done.
+    private var missedAlert = false
     private var waitingIDs: Set<AgentSession.ID> = []
     /// True while an alert must stay on screen until it is dealt with, whatever the pointer does.
     private var isPinned: Bool { openedByAlert && services.settings.keepAlertsOpen && !waitingIDs.isEmpty }
@@ -37,8 +39,11 @@ final class NotchModel {
     var sessions: [AgentSession] { services.settings.showAgents ? services.agents.sessions : [] }
 
     var openedSession: AgentSession? { sessions.first { $0.id == openedSessionID } }
-    /// The most urgent agent that is stuck without you.
-    var sessionToAttend: AgentSession? { sessions.first { [.needsApproval, .failed].contains($0.state) } }
+    /// The agent that is stuck without you: the one being looked at if it is, or else the most urgent.
+    var sessionToAttend: AgentSession? {
+        let stuck = sessions.filter { [.needsApproval, .failed].contains($0.state) }
+        return stuck.first { $0.id == openedSessionID } ?? stuck.first
+    }
 
     var collapsed: CollapsedContent {
         CollapsedContent(hasMusic: track != nil, session: sessions.first { $0.state.showsWhenCollapsed })
@@ -86,6 +91,13 @@ final class NotchModel {
     /// Clicking a text box in the notch takes the keyboard, and clicking anywhere else gives it back.
     func keyboardChanged(isHere: Bool) {
         hasKeyboard = isHere
+        if !isHere, missedAlert {
+            missedAlert = false
+            if services.settings.openForAlerts, !waitingIDs.isEmpty {
+                showAlert()
+                return checkForAlerts(in: sessions)
+            }
+        }
         if isHere {
             if !isPinned { openedByAlert = false }
         } else if !pointerIsInside, !isPinned {
@@ -121,11 +133,8 @@ final class NotchModel {
         if hasNewAlert, services.settings.soundForAlerts { playPing() }
 
         // Don't pull the page away while you are typing on it.
-        if hasNewAlert, services.settings.openForAlerts, !hasKeyboard {
-            pickedTab = .agents
-            if !isOpen || services.settings.keepAlertsOpen { openedByAlert = true }
-            open()
-            if openedByAlert { closeIfIgnored() }
+        if hasNewAlert, services.settings.openForAlerts {
+            if hasKeyboard { missedAlert = true } else { showAlert() }
         }
         if openedByAlert, !nowWaiting.isEmpty {
             // Don't pull the page away while you are typing on it.
@@ -138,6 +147,18 @@ final class NotchModel {
             // While you are still using the notch, moving away closes it instead.
             if pointerIsInside || hasKeyboard { openedByAlert = false } else { close() }
         }
+    }
+
+    private func showAlert() {
+        pickedTab = .agents
+        if !isOpen || services.settings.keepAlertsOpen { openedByAlert = true }
+        open()
+        if openedByAlert { closeIfIgnored() }
+    }
+
+    /// Also applies the choice to an alert that is already open.
+    func keepAlertsOpenChanged() {
+        if openedByAlert { closeIfIgnored() }
     }
 
     /// Starts over if the last ping is still playing, since a sound can't overlap itself.

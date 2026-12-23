@@ -2,16 +2,19 @@ import SwiftUI
 
 /// Shows an agent's Markdown with its headings, lists, code and tables, sized for the notch.
 struct MarkdownView: View {
-    let source: String
+    private let blocks: [Markdown.Block]
 
-    /// Very long text would make the notch stutter, and text that is only definitions would show as nothing.
-    static func canShow(_ source: String) -> Bool {
-        source.utf8.count <= 20_000 && !Markdown(source).blocks.isEmpty
+    /// Nil if it can't be shown well. Very long text would make the notch stutter, and text that
+    /// is only definitions would show as nothing.
+    init?(_ source: String) {
+        guard source.utf8.count <= 20_000 else { return nil }
+        blocks = Markdown(source).blocks
+        if blocks.isEmpty { return nil }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(Markdown(source).blocks) { block in
+            ForEach(blocks) { block in
                 view(for: block)
                     // Always as tall as its text, so nothing is cut short.
                     .fixedSize(horizontal: false, vertical: true)

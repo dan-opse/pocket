@@ -1,7 +1,7 @@
 import Foundation
 
 enum HookStatus: Equatable {
-    case agentMissing, notInstalled, installed, unsupported, error(String)
+    case agentMissing, notInstalled, installed, error(String)
     /// Some of it is missing or was changed.
     case incomplete
 }
@@ -20,8 +20,16 @@ struct HookInstaller {
     func status(of kind: AgentKind) -> HookStatus {
         guard exists(settingsFolder(of: kind)) else { return .agentMissing }
         do {
-            guard try hasAnyHook(kind) else { return .notInstalled }
-            return try isHooked(kind) && exists(script) ? .installed : .incomplete
+            // Agents run the script directly, so it also has to be allowed to run.
+            let canRun = FileManager.default.isExecutableFile(atPath: script.path)
+            guard let recipe = HookRecipe.recipe(for: kind) else {
+                return !exists(openCodePlugin) ? .notInstalled : canRun ? .installed : .incomplete
+            }
+            let settings = try SettingsFile(home.appending(path: recipe.file)).read()
+            let editor = HookEditor(recipe: recipe, kind: kind, script: script.path)
+            var without = settings
+            guard editor.remove(from: &without), without != settings else { return .notInstalled }
+            return editor.isInstalled(in: settings) && canRun ? .installed : .incomplete
         } catch {
             return .error(error.localizedDescription)
         }
@@ -46,9 +54,7 @@ struct HookInstaller {
         guard exists(file) else { return }
         try edit(recipe, kind) { editor, settings in editor.remove(from: &settings) }
         // Pocket made this file, so take it away again. Unless you added something of your own.
-        if recipe.isPocketsOwnFile, try SettingsFile(file).read() == .object([]) {
-            try FileManager.default.removeItem(at: file)
-        }
+        if recipe.isPocketsOwnFile { try SettingsFile(file).removeIfEmpty() }
     }
 
     /// Brings Pocket's own files up to date after an app update. Only replaces files that are
@@ -68,19 +74,6 @@ struct HookInstaller {
               files.contentsEqual(atPath: lastInstalled(name).path, andPath: installed.path)
         else { return }
         try? copyResource(name, to: installed, permissions: permissions)
-    }
-
-    private func isHooked(_ kind: AgentKind) throws -> Bool {
-        guard let recipe = HookRecipe.recipe(for: kind) else { return exists(openCodePlugin) }
-        let settings = try SettingsFile(home.appending(path: recipe.file)).read()
-        return HookEditor(recipe: recipe, kind: kind, script: script.path).isInstalled(in: settings)
-    }
-
-    private func hasAnyHook(_ kind: AgentKind) throws -> Bool {
-        guard let recipe = HookRecipe.recipe(for: kind) else { return exists(openCodePlugin) }
-        let settings = try SettingsFile(home.appending(path: recipe.file)).read()
-        var without = settings
-        return HookEditor(recipe: recipe, kind: kind, script: script.path).remove(from: &without) && without != settings
     }
 
     /// `change` returns false when it can't make sense of the settings.

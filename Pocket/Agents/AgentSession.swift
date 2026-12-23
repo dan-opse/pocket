@@ -68,15 +68,14 @@ nonisolated struct AgentSession: Identifiable, Equatable {
     var title: String?
     /// The Orca terminal it runs in, if it does.
     var terminal: String?
+    /// Whether it runs inside tmux or the like, where a message might not reach it.
+    var isNested = false
     /// What it is asking, when Pocket can pass on the answer.
     var request: AgentRequest?
 
     var displayName: String { title ?? kind.name }
     var projectName: String? { folder.map { ($0 as NSString).lastPathComponent } }
 
-    static let samples = [
-        AgentSession(id: "1", kind: .claude, state: .needsApproval, folder: "/tmp/pocket", detail: "Bash", updatedAt: .now, title: "Fix the login page"),
-        AgentSession(id: "2", kind: .codex, state: .working, folder: "/tmp/portfolio", detail: nil, updatedAt: .now),
-        AgentSession(id: "3", kind: .grok, state: .running, folder: nil, detail: nil, updatedAt: .now),
-    ]
+    /// Without a hook Pocket can't tell whether an agent is resting. Claude says so itself, in its session file.
+    var canTakeMessages: Bool { kind == .claude || state == .idle || state == .done }
 }

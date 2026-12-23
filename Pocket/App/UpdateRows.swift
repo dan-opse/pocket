@@ -21,7 +21,7 @@ struct UpdateRows: View {
             Text("Automatically check for updates")
             Text("Looks once a day on GitHub. Pocket asks before it installs anything.")
         }
-        .disabled(updater.blocked != nil)
+        .disabled(!updater.isRunning)
         if let blocked = updater.blocked {
             Label(blocked, systemImage: "exclamationmark.triangle")
                 .font(.callout)
@@ -32,6 +32,7 @@ struct UpdateRows: View {
 
     private var status: String {
         if let found = updater.found { return "Pocket \(found) is available" }
+        if updater.lastCheckFailed { return "The last check didn't finish" }
         guard let date = updater.lastChecked else { return "Not checked for updates yet" }
         let time = date.formatted(.dateTime.hour().minute())
         if Calendar.current.isDateInToday(date) { return "Last checked today at \(time)" }

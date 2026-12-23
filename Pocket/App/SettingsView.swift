@@ -73,6 +73,7 @@ private struct MusicSettings: View {
 private struct AgentSettings: View {
     @Bindable var settings: AppSettings
     let installer: HookInstaller
+    @State private var hookChanges = 0
 
     var body: some View {
         Section { Toggle("Show Agents in the notch", isOn: $settings.showAgents) }
@@ -85,7 +86,7 @@ private struct AgentSettings: View {
         .disabled(!settings.showAgents)
         Section {
             ForEach(AgentKind.allCases) { kind in
-                AgentHookRow(kind: kind, installer: installer)
+                AgentHookRow(kind: kind, installer: installer, changes: $hookChanges)
             }
         } header: {
             Text("Hooks")

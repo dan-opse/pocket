@@ -121,10 +121,8 @@ final class NotchModel {
         // Don't pull the page away while you are typing on it.
         if hasNewAlert, services.settings.openForAlerts, !hasKeyboard {
             pickedTab = .agents
-            if !isOpen {
-                openedByAlert = true
-                open()
-            }
+            if !isOpen || services.settings.keepAlertsOpen { openedByAlert = true }
+            open()
             if openedByAlert { closeIfIgnored() }
         }
         if openedByAlert, !nowWaiting.isEmpty {

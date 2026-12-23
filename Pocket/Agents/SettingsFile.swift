@@ -5,6 +5,7 @@ enum HookError: LocalizedError {
     case unexpectedLayout(String)
     case changedMeanwhile(String)
     case missingFromApp(String)
+    case brokenLink(String)
 
     var errorDescription: String? {
         switch self {
@@ -12,6 +13,7 @@ enum HookError: LocalizedError {
         case .unexpectedLayout(let file): "The hooks in \(file) aren't laid out as expected, so Pocket left them alone."
         case .changedMeanwhile(let file): "\(file) changed while Pocket was editing it. Please try again."
         case .missingFromApp(let file): "\(file) is missing from the Pocket app."
+        case .brokenLink(let file): "\(file) links to a file that isn't there, so Pocket left it alone."
         }
     }
 }
@@ -47,7 +49,12 @@ struct SettingsFile {
     }
 
     private func contents() throws -> Data? {
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let files = FileManager.default
+        guard files.fileExists(atPath: url.path) else {
+            // Saving here would replace the link itself. The real file may be on a disk that isn't connected.
+            if (try? files.destinationOfSymbolicLink(atPath: url.path)) != nil { throw HookError.brokenLink(url.path) }
+            return nil
+        }
         return try Data(contentsOf: url)
     }
 

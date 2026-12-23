@@ -33,11 +33,31 @@ nonisolated enum Orca {
     }
 
     /// Refuses if something is already typed at the prompt, as a message would be added to it and both sent.
+    ///
+    /// Claude suggests your next message in grey, and Orca reports that as typed text too. A suggestion
+    /// vanishes as soon as anything is typed. So this types a space, looks again, and takes the space back.
     @concurrent static func requireEmptyPrompt(_ terminal: String) async throws {
+        guard try hasDraft(screen(of: terminal)) else { return }
+        guard press(" ", in: terminal) else { throw AgentError.orcaRefused }
+        defer { _ = press("\u{7F}", in: terminal) }
+        // The agent needs a moment to redraw.
+        for _ in 0..<4 {
+            try? await Task.sleep(for: .milliseconds(200))
+            if try !hasDraft(screen(of: terminal)) { return }
+        }
+        throw SendError.draft
+    }
+
+    private static func screen(of terminal: String) throws -> Data {
         guard let data = run(["terminal", "read", "--terminal", terminal, "--screen", "--json"]) else {
             throw AgentError.orcaRefused
         }
-        guard try !hasDraft(data) else { throw SendError.draft }
+        return data
+    }
+
+    /// Types one key without pressing Return.
+    private static func press(_ key: String, in terminal: String) -> Bool {
+        run(["terminal", "send", "--terminal", terminal, "--text=\(key)", "--json"]) != nil
     }
 
     /// Reads Orca's answer about a screen, which leaves the draft out when there is none.

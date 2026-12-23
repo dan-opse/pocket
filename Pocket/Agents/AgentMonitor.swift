@@ -126,8 +126,15 @@ final class AgentMonitor {
     /// pressing Return would answer that question instead, so this checks again right before.
     func send(_ message: String, to session: AgentSession) async throws {
         guard let terminal = session.terminal else { throw AgentError.noTerminal }
+        // Checked first, as looking at the prompt may type a space, and again after, as it takes a moment.
+        try requireResting(session, in: terminal)
         try await Orca.requireEmptyPrompt(terminal)
-        // Checked after that, as asking Orca takes a moment. The session given may be out of date by now.
+        try requireResting(session, in: terminal)
+        try await Orca.type(message, into: terminal)
+    }
+
+    /// The session given may be out of date by now, so this looks up its latest state.
+    private func requireResting(_ session: AgentSession, in terminal: String) throws {
         guard let latest = found.first(where: { $0.id == session.id }), latest.pid == session.pid,
               latest.terminal == terminal
         else { throw SendError.gone }
@@ -135,7 +142,6 @@ final class AgentMonitor {
         guard Self.isResting(latest), latest.state != .needsApproval else {
             throw AgentError.busy
         }
-        try await Orca.type(message, into: terminal)
     }
 
     /// Text typed for an agent that has quit or is paused would reach the shell, which would run it.

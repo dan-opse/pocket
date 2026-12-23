@@ -58,7 +58,7 @@ struct SettingsFile {
         return try Data(contentsOf: url)
     }
 
-    private func backUp() throws {
+    func backUp() throws {
         let clock = DateFormatter()
         clock.locale = Locale(identifier: "en_US_POSIX")
         clock.dateFormat = "yyyyMMdd-HHmmss-SSS"

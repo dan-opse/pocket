@@ -33,15 +33,16 @@ struct HookInstaller {
     /// Leaves pocket-hook.sh in place, because agents already open keep calling it until they restart.
     func remove(_ kind: AgentKind) throws {
         guard let recipe = HookRecipe.recipe(for: kind) else {
-            if exists(openCodePlugin) { try FileManager.default.removeItem(at: openCodePlugin) }
-            return
+            guard exists(openCodePlugin) else { return }
+            try backUpIfEdited(openCodePlugin, "pocket-opencode.js")
+            return try FileManager.default.removeItem(at: openCodePlugin)
         }
         let file = home.appending(path: recipe.file)
         guard exists(file) else { return }
-        if recipe.isPocketsOwnFile {
+        try edit(recipe, kind) { editor, settings in editor.remove(from: &settings) }
+        // Pocket made this file, so take it away again. Unless you added something of your own.
+        if recipe.isPocketsOwnFile, try SettingsFile(file).read() == .object([]) {
             try FileManager.default.removeItem(at: file)
-        } else {
-            try edit(recipe, kind) { editor, settings in editor.remove(from: &settings) }
         }
     }
 
@@ -79,9 +80,23 @@ struct HookInstaller {
     private func copyResource(_ name: String, to destination: URL, permissions: Int) throws {
         guard let source = resources?.appending(path: name), exists(source) else { throw HookError.missingFromApp(name) }
         let files = FileManager.default
-        try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(contentsOf: source).write(to: destination, options: .atomic)
-        try files.setAttributes([.posixPermissions: permissions], ofItemAtPath: destination.path)
+        try backUpIfEdited(destination, name)
+        let new = try Data(contentsOf: source)
+        for (file, permissions) in [(destination, permissions), (lastInstalled(name), 0o600)] {
+            try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try new.write(to: file, options: .atomic)
+            try files.setAttributes([.posixPermissions: permissions], ofItemAtPath: file.path)
+        }
+    }
+
+    /// A copy of what Pocket last installed, to tell an older version of its file from one you changed.
+    private func lastInstalled(_ name: String) -> URL { home.appending(path: ".pocket/installed/\(name)") }
+
+    private func backUpIfEdited(_ file: URL, _ name: String) throws {
+        let files = FileManager.default
+        let known = [lastInstalled(name), resources?.appending(path: name)].compactMap { $0?.path }
+        guard exists(file), !known.contains(where: { files.contentsEqual(atPath: $0, andPath: file.path) }) else { return }
+        try SettingsFile(file).backUp()
     }
 
     /// If this folder is there, the agent has been used on this Mac.

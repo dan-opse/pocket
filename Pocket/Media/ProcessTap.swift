@@ -13,9 +13,26 @@ nonisolated struct TappedApp: Equatable {
         if let pid, pid == (try? process.pid) { return true }
         guard let id = (try? process.bundleID)?.lowercased() else { return false }
         let appID = bundleID.lowercased()
-        // Safari's helper does not carry Safari's name. Other apps that show web pages share it.
-        let isSafariHelper = appID == "com.apple.safari" && id == "com.apple.webkit.gpu"
-        return id == appID || id.hasPrefix(appID + ".helper") || isSafariHelper
+        if id == appID || id.hasPrefix(appID + ".helper") { return true }
+        // Safari and every app that shows web pages play sound from a helper with this same name.
+        guard id == "com.apple.webkit.gpu", let helper = try? process.pid else { return false }
+        guard let owner = ResponsibleApp.bundleID(of: helper) else { return appID == "com.apple.safari" }
+        return owner.lowercased() == appID
+    }
+}
+
+/// Finds the app a helper process works for. macOS starts such helpers itself, so their parent doesn't say.
+private nonisolated enum ResponsibleApp {
+    private typealias Lookup = @convention(c) (pid_t) -> pid_t
+    /// Not a public function, so it is looked up by name and may be missing one day.
+    private static let lookup: Lookup? = {
+        let everyLibrary = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+        return dlsym(everyLibrary, "responsibility_get_pid_responsible_for_pid").map { unsafeBitCast($0, to: Lookup.self) }
+    }()
+
+    static func bundleID(of helper: pid_t) -> String? {
+        guard let pid = lookup?(helper), pid > 0 else { return nil }
+        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
     }
 }
 

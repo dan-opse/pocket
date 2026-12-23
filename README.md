@@ -29,7 +29,7 @@ Get the latest `.dmg` from the [Releases page](https://github.com/dan-opse/pocke
 2. Go to System Settings, Privacy & Security, and scroll down to Security.
 3. Click **Open Anyway** next to Pocket, and confirm.
 
-After an update, macOS may ask for this and for audio permission again.
+**To update,** quit Pocket from its menu bar icon, open the new `.dmg`, drag Pocket to Applications and choose Replace. Your settings and agent hooks stay. Pocket doesn't check for updates itself. macOS may ask you to click Open Anyway and to allow audio again.
 
 **To remove it,** first press Remove for each agent in Pocket's settings, then quit Pocket and delete the app. You can also delete the `~/.pocket` folder.
 

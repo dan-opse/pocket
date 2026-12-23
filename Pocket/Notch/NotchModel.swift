@@ -138,7 +138,8 @@ final class NotchModel {
         if hasNewAlert, services.settings.openForAlerts {
             if hasKeyboard { missedAlert = true } else { showAlert() }
         }
-        if openedByAlert, !nowWaiting.isEmpty {
+        // A new question also takes over from another agent's page, where nothing would show it.
+        if openedByAlert || (hasNewAlert && isOpen && services.settings.openForAlerts && openedSessionID != nil), !nowWaiting.isEmpty {
             // Don't pull the page away while you are typing on it.
             guard !hasKeyboard else { return }
             // Go straight to the question, then on to the next once that is answered.
@@ -153,7 +154,9 @@ final class NotchModel {
 
     private func showAlert() {
         pickedTab = .agents
-        if !isOpen || services.settings.keepAlertsOpen { openedByAlert = true }
+        if !isOpen || !pointerIsInside || services.settings.keepAlertsOpen { openedByAlert = true }
+        // The pointer may have just left, which would close the notch before the question is seen.
+        if !pointerIsInside { pendingHover?.cancel() }
         open()
         if openedByAlert { closeIfIgnored() }
     }

@@ -37,7 +37,7 @@ struct MusicView: View {
                 }
                 ProgressBar(track: track, seek: nowPlaying.seek)
                     // A new bar for each song, so a drag begun in the last one can't jump in this one.
-                    .id([track.title, track.artist])
+                    .id([track.title, track.artist, track.appBundleID, "\(track.duration)"])
                     .padding(.top, 6)
                 controls(track)
                     .padding(.top, 2)

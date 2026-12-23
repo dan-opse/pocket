@@ -4,6 +4,11 @@ import SwiftUI
 struct MarkdownView: View {
     let source: String
 
+    /// Very long text would make the notch stutter, and text that is only definitions would show as nothing.
+    static func canShow(_ source: String) -> Bool {
+        source.utf8.count <= 20_000 && !Markdown(source).blocks.isEmpty
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Markdown(source).blocks) { block in

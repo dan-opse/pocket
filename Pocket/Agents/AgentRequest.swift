@@ -25,7 +25,9 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
     /// with dots between the parts.
     var id: String
     var tool: String
-    /// Everything the tool was given, so nothing is hidden from the person allowing it.
+    /// The plan Claude wants a yes to, in Markdown. Nil for anything else.
+    var plan: String?
+    /// Everything else the tool was given, so nothing is hidden from the person allowing it.
     var details: String
     /// Empty when this is a permission.
     var questions: [Question]
@@ -80,7 +82,8 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
         else { return nil }
         id = file.deletingPathExtension().lastPathComponent
         self.tool = tool
-        details = Self.describe(input)
+        plan = tool == "ExitPlanMode" ? input["plan"] as? String : nil
+        details = Self.describe(plan == nil ? input : input.filter { $0.key != "plan" })
         questions = tool == "AskUserQuestion" ? Self.questions(in: input) : []
         // Questions in a layout Pocket doesn't know are left to the terminal.
         if tool == "AskUserQuestion", questions.isEmpty { return nil }

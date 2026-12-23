@@ -94,8 +94,18 @@ nonisolated struct AgentRequest: Equatable, Identifiable, Sendable {
             decision = ["behavior": "allow", "updatedInput": input]
         }
         let reply = ["hookSpecificOutput": ["hookEventName": "PermissionRequest", "decision": decision]]
-        try JSONSerialization.data(withJSONObject: reply)
-            .write(to: folder.appending(path: "\(id).answer"), options: .atomic)
+        try Self.save(JSONSerialization.data(withJSONObject: reply), as: folder.appending(path: "\(id).answer"))
+    }
+
+    /// Written aside for you alone to read, then renamed, so the script never sees half an answer.
+    private static func save(_ data: Data, as file: URL) throws {
+        let temporary = file.deletingPathExtension().appendingPathExtension("new")
+        guard FileManager.default.createFile(atPath: temporary.path, contents: data, attributes: [.posixPermissions: 0o600]),
+              rename(temporary.path, file.path) == 0
+        else {
+            try? FileManager.default.removeItem(at: temporary)
+            throw CocoaError(.fileWriteUnknown)
+        }
     }
 
     // MARK: - Reading

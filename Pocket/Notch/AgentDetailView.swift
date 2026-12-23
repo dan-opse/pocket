@@ -249,6 +249,8 @@ private struct ChatView: View {
 
     @State private var preview: ChatPreview?
     @State private var message = ""
+    /// One message at a time, so they can't arrive mixed up.
+    @State private var isSending = false
     @State private var failure: String?
 
     var body: some View {
@@ -300,17 +302,20 @@ private struct ChatView: View {
 
     private func submit() {
         let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty, !isSending else { return }
         failure = nil
         message = ""
+        isSending = true
         Task {
+            defer { isSending = false }
             do {
                 try await send(text)
                 // Unless you are already writing the next one.
                 if message.isEmpty { NotchWindow.giveBackKeyboard() }
             } catch {
                 failure = error.localizedDescription
-                message = text // Nothing you typed is lost.
+                // Nothing you typed is lost, not even what you wrote since.
+                message = message.isEmpty ? text : "\(text) \(message)"
             }
         }
     }

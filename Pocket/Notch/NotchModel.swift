@@ -131,6 +131,8 @@ final class NotchModel {
     func checkForAlerts(in sessions: [AgentSession]) {
         let nowWaiting = Set(sessions.filter { $0.state == .needsApproval }.map(\.id))
         let hasNewAlert = !nowWaiting.subtracting(waitingIDs).isEmpty
+        // The question on screen was just answered, so another one that waits can be next.
+        let wasAnswered = openedSessionID.map { waitingIDs.contains($0) && !nowWaiting.contains($0) } ?? false
         waitingIDs = nowWaiting
         if hasNewAlert, services.settings.soundForAlerts { playPing() }
 
@@ -139,9 +141,13 @@ final class NotchModel {
             if hasKeyboard { missedAlert = true } else { showAlert() }
         }
         // A new question also takes over from another agent's page, where nothing would show it.
-        if openedByAlert || (hasNewAlert && isOpen && services.settings.openForAlerts && openedSessionID != nil), !nowWaiting.isEmpty {
+        let takesOver = hasNewAlert && isOpen && services.settings.openForAlerts && openedSessionID != nil
+        if openedByAlert || takesOver || wasAnswered, !nowWaiting.isEmpty {
             // Don't pull the page away while you are typing on it.
-            guard !hasKeyboard else { return }
+            guard !hasKeyboard else {
+                if wasAnswered { missedAlert = true }
+                return
+            }
             // Go straight to the question, then on to the next once that is answered.
             if openedSessionID.map(nowWaiting.contains) != true {
                 openedSessionID = sessions.first { nowWaiting.contains($0.id) }?.id

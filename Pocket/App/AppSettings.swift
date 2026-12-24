@@ -25,6 +25,9 @@ final class AppSettings {
         }
     }
 
+    /// How the notch looks.
+    var theme: NotchTheme { didSet { store.set(theme.rawValue, forKey: "theme") } }
+
     private let store: UserDefaults
 
     init(store: UserDefaults = .standard) {
@@ -39,6 +42,8 @@ final class AppSettings {
         openForAlerts = store.bool(forKey: "openForAlerts")
         keepAlertsOpen = store.bool(forKey: "keepAlertsOpen")
         soundForAlerts = store.bool(forKey: "soundForAlerts")
+        // A theme this version doesn't know, such as one from a newer Pocket, falls back to the standard one.
+        theme = store.string(forKey: "theme").flatMap(NotchTheme.init) ?? .standard
         screen = store.string(forKey: "screenID").map {
             ScreenChoice(id: $0, name: store.string(forKey: "screenName") ?? "Chosen display")
         }

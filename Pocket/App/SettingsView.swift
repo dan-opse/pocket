@@ -45,7 +45,14 @@ private struct GeneralSettings: View {
     let services: Services
 
     var body: some View {
-        Section { ScreenPicker(settings: services.settings) }
+        @Bindable var settings = services.settings
+
+        Section {
+            ScreenPicker(settings: settings)
+            Picker("Notch theme", selection: $settings.theme) {
+                ForEach(NotchTheme.allCases) { Text($0.title).tag($0) }
+            }
+        }
         Section { LoginItemRow() }
         Section("Updates") { UpdateRows(updater: services.updater) }
     }

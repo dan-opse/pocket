@@ -16,7 +16,7 @@ enum SettingsPage: CaseIterable, Identifiable {
 
     var summary: String {
         switch self {
-        case .general: "Choose where Pocket appears and when it starts."
+        case .general: "Choose where Pocket appears, how it looks and when it starts."
         case .music: "See what is playing and control it from the notch."
         case .agents: "Follow your AI coding agents and answer them from the notch."
         }

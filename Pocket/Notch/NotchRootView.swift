@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Draws the black shape at its current size, with the closed or open content inside.
+/// Draws the notch at its current size, with the closed or open content inside.
 struct NotchRootView: View {
     let model: NotchModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -9,16 +9,21 @@ struct NotchRootView: View {
         let shape = NotchShape(isOpen: model.isOpen)
         let layout = model.layout
 
-        shape
-            .fill(.black)
+        Color.clear
             .overlay(alignment: .top) { content }
             .clipShape(shape)
+            // Added after the clipping, which would cut off the edge of a glass background.
+            .background {
+                NotchBackground(
+                    theme: model.services.settings.theme, shape: shape, isOpen: model.isOpen
+                )
+            }
             .frame(width: layout.size.width, height: layout.size.height)
             .offset(x: layout.xOffset)
             .animation(animation, value: layout)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .ignoresSafeArea()
-            // The notch is always black, so its content is always drawn for dark mode.
+            // Every theme is dark, so its content is always drawn for dark mode.
             .environment(\.colorScheme, .dark)
     }
 

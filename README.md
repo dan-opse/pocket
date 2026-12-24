@@ -13,10 +13,10 @@ It is a personal project, built to be used every day and to learn Swift and Swif
 - **Volume.** A slider in the Music tab sets the Mac's output volume.
 - **Waveform.** Bars that move with the music. The live version that follows the real audio is optional and off by default.
 - **Agent status.** Shows whether your AI coding tools are working, finished or waiting for you. It knows about Claude, Codex, Gemini, Grok, Cursor and OpenCode. How much it can show depends on what each tool allows. Cursor cannot report that it needs approval, and Codex and Gemini cannot report failures.
-- **Answer from the notch.** Click an agent to see what it is working on. With Claude's hook installed, and Pocket open with Agents switched on when Claude asks, you can allow or deny a request, answer a question or type your own. This is for Claude started in a terminal. Agents running in Orca show their tab names, and you can message them once they are done.
+- **Answer from the notch.** Click an agent to see what it is working on. With Claude's hook installed, and Pocket open with Agents switched on when Claude asks, you can allow or deny a request, answer a question or type your own. This works for Claude in a terminal, in Orca's chat, in the Claude desktop app and in the VS Code extension. The last two have not been tried with a real question yet. Agents running in Orca show their tab names, and you can message them once they are done.
 - **Go to agent.** Jumps to the agent's Orca tab, or to its app for agents running elsewhere.
 - **Updates.** Check for a new version in Settings. Pocket downloads it, replaces itself and reopens.
-- **Settings.** Choose what appears and on which display, open the notch or play a sound for alerts, and launch at login.
+- **Settings.** Choose what appears and on which display, pick a theme for the notch, open the notch or play a sound for alerts, and launch at login.
 
 **Planned:** a file converter (drop a file on the notch and pick an output type). It is not built yet.
 

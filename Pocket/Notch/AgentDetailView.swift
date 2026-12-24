@@ -104,13 +104,14 @@ private struct PermissionView: View {
     @State private var showsSource = false
 
     var body: some View {
+        let formatted = request.plan.flatMap { MarkdownView($0) }
         VStack(alignment: .leading, spacing: 8) {
             Text(request.plan != nil ? "Go ahead with this plan?" : "Allow \(request.tool)?")
                 .fontWeight(.semibold)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     if let plan = request.plan {
-                        if showsSource || !MarkdownView.canShow(plan) { exact(plan) } else { MarkdownView(source: plan) }
+                        if let formatted, !showsSource { formatted } else { exact(plan) }
                     }
                     if !request.details.isEmpty { exact(request.details) }
                 }
@@ -118,7 +119,7 @@ private struct PermissionView: View {
             }
             .background(.white.opacity(0.08), in: .rect(cornerRadius: 8))
             HStack(spacing: 8) {
-                if let plan = request.plan, MarkdownView.canShow(plan) {
+                if formatted != nil {
                     PillButton(label: showsSource ? "Show formatted" : "Show original") { showsSource.toggle() }
                 }
                 Spacer()
@@ -297,8 +298,14 @@ private struct ChatView: View {
     @ViewBuilder private var footer: some View {
         if session.terminal == nil {
             note("Replying from here works for agents running in Orca.")
+        } else if session.isNested {
+            note("Replying doesn't work for agents inside tmux or similar tools.")
         } else if session.state == .working {
             note(session.detail.map { "Working, using \($0). You can reply when it finishes." } ?? "Working. You can reply when it finishes.")
+        } else if !session.canTakeMessages {
+            note(session.state == .running
+                ? "Replying needs \(session.kind.name)'s hook. Install it in Settings, then restart the agent."
+                : "Go to its window to carry on.")
         } else {
             MessageField(hint: "Message \(session.displayName)", text: $message, submit: submit)
                 .disabled(isSending)
@@ -321,8 +328,8 @@ private struct ChatView: View {
         VStack(alignment: .leading, spacing: 4) {
             speaker("\(session.kind.name) said")
             Group {
-                if MarkdownView.canShow(reply) {
-                    MarkdownView(source: reply)
+                if let formatted = MarkdownView(reply) {
+                    formatted
                 } else {
                     Text(reply.prefix(20_000))
                     if reply.count > 20_000 { note("Go to its window to read the rest.") }

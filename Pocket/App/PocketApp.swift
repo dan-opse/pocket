@@ -5,6 +5,9 @@ import SwiftUI
 
     var body: some Scene {
         MenuBarExtra("Pocket", systemImage: "tray.fill") {
+            if let version = delegate.updater.found {
+                Button("Update to Pocket \(version)…", action: delegate.updater.check)
+            }
             Button("Settings…") { delegate.showSettings() }
                 .keyboardShortcut(",")
             Divider()
@@ -18,9 +21,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let services = Services()
     private lazy var notch = NotchWindowController(services: services)
     private var settingsWindow: NSWindow?
+    var updater: AppUpdater { services.updater }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         notch.start()
+        updater.start()
     }
 
     func applicationWillTerminate(_ notification: Notification) {

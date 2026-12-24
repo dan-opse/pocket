@@ -24,8 +24,8 @@ final class AgentMonitor {
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     /// Everything found last time, including what the user dismissed.
     @ObservationIgnored private var found: [AgentSession] = []
-    /// Session id, and when that session had last changed at the time it was dismissed.
-    @ObservationIgnored private var dismissed: [String: Date] = [:]
+    /// Session id, and what that session looked like when it was dismissed.
+    @ObservationIgnored private var dismissed: [String: Dismissal] = [:]
     /// Requests answered here, hidden until the hook has passed the answer on.
     @ObservationIgnored private var answered: Set<AgentRequest.ID> = []
     /// Orca's tab names by terminal, the terminals it has been asked about, and when.
@@ -40,7 +40,7 @@ final class AgentMonitor {
         installer = HookInstaller(home: home)
         folder = home.appending(path: ".pocket/sessions")
         requests = home.appending(path: ".pocket/requests")
-        openMarker = home.appending(path: ".pocket/answering")
+        openMarker = home.appending(path: ".pocket/answering-\(getpid())")
         claudeSessions = home.appending(path: ".claude/sessions")
     }
 
@@ -48,7 +48,7 @@ final class AgentMonitor {
         guard tasks.isEmpty else { return }
         installer.updateInstalledFiles()
         makePrivate([folder.deletingLastPathComponent(), folder, requests])
-        try? "\(getpid())\n".write(to: openMarker, atomically: true, encoding: .utf8)
+        leaveMarker()
 
         // Every reason to look goes through one queue. Extra ones that arrive during a look become a single next look.
         let (looks, queue) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
@@ -94,6 +94,19 @@ final class AgentMonitor {
         sessions = []
     }
 
+    /// Tells the hook that a Pocket is open to answer. Each has its own file, as two can be open while developing.
+    private func leaveMarker() {
+        // Clear what a Pocket that crashed, or an older version, left behind.
+        let files = FileManager.default
+        let folder = openMarker.deletingLastPathComponent()
+        for name in (try? files.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix("answering") {
+            let marker = folder.appending(path: name)
+            let pid = (try? String(contentsOf: marker, encoding: .utf8)).flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            if pid.map({ $0 > 1 && kill($0, 0) == 0 }) != true { try? files.removeItem(at: marker) }
+        }
+        try? "\(getpid())\n".write(to: openMarker, atomically: true, encoding: .utf8)
+    }
+
     /// These hold what agents ask and where you work. Folders that were already there may be open to others.
     private func makePrivate(_ folders: [URL]) {
         let files = FileManager.default
@@ -103,9 +116,25 @@ final class AgentMonitor {
         }
     }
 
+    /// The time alone is not enough: it is in whole seconds, and one session can ask several things.
+    private struct Dismissal: Equatable {
+        var updatedAt: Date
+        var state: AgentState
+        var requestID: AgentRequest.ID?
+
+        init(_ session: AgentSession) {
+            updatedAt = session.updatedAt
+            // A finished session turns into a resting one by itself after a while. That is no news.
+            state = session.state == .done ? .idle : session.state
+            requestID = session.request?.id
+        }
+    }
+
     /// Hides a finished or waiting session until it changes again.
     func dismiss(_ session: AgentSession) {
-        dismissed[session.id] = session.updatedAt
+        // The session given may have been changed for display, so note what was really found.
+        guard let session = found.first(where: { $0.id == session.id }) else { return }
+        dismissed[session.id] = Dismissal(session)
         publish()
     }
 
@@ -132,6 +161,7 @@ final class AgentMonitor {
         guard let terminal = session.terminal else { throw AgentError.noTerminal }
         // Checked first, as looking at the prompt may type a space, and again after, as it takes a moment.
         try requireResting(session, in: terminal)
+        try await Orca.requireAgent(in: terminal)
         try await Orca.requireEmptyPrompt(terminal, mayShowSuggestion: session.kind == .claude)
         try requireResting(session, in: terminal)
         try await Orca.type(message, into: terminal)
@@ -143,6 +173,9 @@ final class AgentMonitor {
               latest.terminal == terminal
         else { throw SendError.gone }
         try Self.requireInFront(latest)
+        // Two agents in front of the same tab can't be, so one has a copied terminal id. It isn't clear which.
+        let others = found.filter { $0.terminal == terminal && $0.pid != latest.pid }
+        guard !others.contains(where: { (try? Self.requireInFront($0)) != nil }) else { throw SendError.notInFront }
         guard Self.isResting(latest), latest.state != .needsApproval else {
             throw AgentError.busy
         }
@@ -152,11 +185,12 @@ final class AgentMonitor {
     static func requireInFront(_ session: AgentSession) throws {
         guard let now = ProcessList.entry(for: session.pid), now.startedAt == session.startedAt else { throw SendError.gone }
         guard !now.isStopped, now.isInFront else { throw SendError.notInFront }
+        guard Orca.ownsTerminal(of: now) else { throw SendError.nested }
     }
 
     private static func isResting(_ session: AgentSession) -> Bool {
         if session.kind == .claude { return ClaudeSessionFile.read(pid: session.pid)?.status == "idle" }
-        return [.idle, .done].contains(session.state)
+        return session.canTakeMessages
     }
 
     // MARK: Looking
@@ -175,6 +209,7 @@ final class AgentMonitor {
             var session = session
             // A background service has no terminal of its own, whatever its environment says.
             session.terminal = byPid[session.pid]?.terminal
+            session.isNested = byPid[session.pid]?.isNested ?? false
             session.startedAt = byPid[session.pid]?.startedAt
             if session.kind == .claude { session.title = ClaudeSessionFile.read(pid: session.pid)?.name }
             if session.state == .needsApproval { session.request = open.first { $0.sessionID == session.id } }
@@ -222,7 +257,7 @@ final class AgentMonitor {
 
     /// Views redraw on every assignment, so only assign when something is different.
     private func publish() {
-        let visible = found.filter { dismissed[$0.id] != $0.updatedAt }.map { session in
+        let visible = found.filter { dismissed[$0.id] != Dismissal($0) }.map { session in
             var session = session
             session.title = session.terminal.flatMap { tabNames[$0] } ?? session.title
             if let request = session.request, answered.contains(request.id) {

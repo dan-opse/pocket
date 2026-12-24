@@ -68,6 +68,8 @@ export default {
       let id = event.data.sessionID ?? event.data.form?.sessionID
       if (!state || !id) return
       let session = await look(id)
+      // Every deleted session is forgotten here, also the ones this copy has nothing to say about.
+      if (state === "remove") known.delete(id)
       if (session.parent && ownEvents.test(event.type)) return
       while (session.parent) {
         id = session.parent
@@ -77,7 +79,6 @@ export default {
       if (session.folder !== ctx.location.directory) return
       if (isWaiting(id, state, event) && state === "working") return
       await runHook(state, { session_id: id, cwd: session.folder, tool_name: event.data.name ?? event.data.action })
-      if (state === "remove") known.delete(id)
     }
 
     async function watch() {

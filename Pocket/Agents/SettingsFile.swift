@@ -9,7 +9,7 @@ enum HookError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unreadable(let file): "\(file) isn't valid JSON, so Pocket left it alone."
+        case .unreadable(let file): "\(file) isn't valid JSON or repeats a key, so Pocket left it alone."
         case .unexpectedLayout(let file): "The hooks in \(file) aren't laid out as expected, so Pocket left them alone."
         case .changedMeanwhile(let file): "\(file) changed while Pocket was editing it. Please try again."
         case .missingFromApp(let file): "\(file) is missing from the Pocket app."
@@ -21,8 +21,10 @@ enum HookError: LocalizedError {
 /// One of an agent's own settings files. Every change is backed up first and saved in one step.
 struct SettingsFile {
     let url: URL
+    private let isLinked: Bool
 
     init(_ url: URL) {
+        isLinked = (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil
         // Some people keep the real file elsewhere and link to it. Edit the real one, keep the link.
         self.url = url.resolvingSymlinksInPath()
     }
@@ -37,7 +39,6 @@ struct SettingsFile {
         try change(&json)
         guard json != original else { return }
 
-        if before != nil { try backUp() }
         try save(Data((json.formatted() + "\n").utf8), replacing: before)
     }
 
@@ -58,12 +59,14 @@ struct SettingsFile {
         return try Data(contentsOf: url)
     }
 
-    func backUp() throws {
+    func backUp() throws { try FileManager.default.copyItem(at: url, to: backupFile()) }
+
+    private func backupFile() -> URL {
         let clock = DateFormatter()
         clock.locale = Locale(identifier: "en_US_POSIX")
         clock.dateFormat = "yyyyMMdd-HHmmss-SSS"
-        let backup = url.appendingPathExtension("pocket-backup-\(clock.string(from: .now))")
-        try FileManager.default.copyItem(at: url, to: backup)
+        // The last part keeps two made at the same moment apart.
+        return url.appendingPathExtension("pocket-backup-\(clock.string(from: .now))-\(UUID().uuidString.prefix(4))")
     }
 
     /// Writes a new file beside the old one, then swaps it in, so no one ever sees half a file.
@@ -73,12 +76,45 @@ struct SettingsFile {
         // These files can hold secrets, so the new one has the right permissions from the start.
         let permissions = before == nil ? 0o600 : try files.attributesOfItem(atPath: url.path)[.posixPermissions]
 
-        let temporary = url.appendingPathExtension("pocket-\(UUID().uuidString)")
-        defer { try? files.removeItem(at: temporary) }
+        let temporary = temporaryFile()
+        var isOurs = true
+        defer { if isOurs { try? files.removeItem(at: temporary) } }
         guard files.createFile(atPath: temporary.path, contents: data, attributes: [.posixPermissions: permissions as Any])
         else { throw CocoaError(.fileWriteUnknown) }
 
         guard try contents() == before else { throw HookError.changedMeanwhile(url.path) }
-        guard rename(temporary.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        guard let before else {
+            // Fails if someone else made the file in the meantime.
+            guard renamex_np(temporary.path, url.path, UInt32(RENAME_EXCL)) == 0 else { throw HookError.changedMeanwhile(url.path) }
+            return
+        }
+        // Trades places with the old file, so a change made after the check above isn't lost: it is now in `temporary`.
+        guard renamex_np(temporary.path, url.path, UInt32(RENAME_SWAP)) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        guard (try? Data(contentsOf: temporary)) == before else {
+            _ = renamex_np(temporary.path, url.path, UInt32(RENAME_SWAP))
+            // Only delete what Pocket wrote. Anything else stays beside the settings.
+            isOurs = (try? Data(contentsOf: temporary)) == data
+            throw HookError.changedMeanwhile(url.path)
+        }
+        // Keep the old file itself as the backup, not a copy. A program that still has it open then writes there,
+        // and not into a deleted file.
+        isOurs = false
+        _ = renamex_np(temporary.path, backupFile().path, UInt32(RENAME_EXCL))
     }
+
+    /// Takes the file away if nothing is left in it. It becomes a backup, for the same reason as above.
+    /// A linked file stays, or the link would lead nowhere.
+    func removeIfEmpty() throws {
+        guard !isLinked else { return }
+        guard try contents() != nil, try read() == .object([]) else { return }
+        let backup = backupFile()
+        guard renamex_np(url.path, backup.path, UInt32(RENAME_EXCL)) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        guard (try? parse(try Data(contentsOf: backup))) == .object([]) else {
+            // If there is a new file by now, both are kept.
+            _ = renamex_np(backup.path, url.path, UInt32(RENAME_EXCL))
+            throw HookError.changedMeanwhile(url.path)
+        }
+    }
+
+    private func temporaryFile() -> URL { url.appendingPathExtension("pocket-\(UUID().uuidString)") }
 }

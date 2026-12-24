@@ -11,7 +11,7 @@ mkdir -p "$BUILD_DIR"
 
 # One value that changes when any source file is saved, added or removed.
 fingerprint() {
-    find Pocket Pocket.xcodeproj -type f -not -path '*/xcuserdata/*' \
+    find Pocket Pocket.xcodeproj Pocket-Info.plist -type f -not -path '*/xcuserdata/*' \
         -exec stat -f '%Fm %N' {} + | sort | shasum
 }
 

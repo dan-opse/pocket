@@ -6,16 +6,19 @@ final class Services {
     let nowPlaying: NowPlayingService
     let audio: AudioLevels
     let agents: AgentMonitor
+    let updater: AppUpdater
 
     init(
         settings: AppSettings = AppSettings(),
         nowPlaying: NowPlayingService = NowPlayingService(),
         audio: AudioLevels = AudioLevels(),
-        agents: AgentMonitor = AgentMonitor()
+        agents: AgentMonitor = AgentMonitor(),
+        updater: AppUpdater = AppUpdater()
     ) {
         self.settings = settings
         self.nowPlaying = nowPlaying
         self.audio = audio
         self.agents = agents
+        self.updater = updater
     }
 }

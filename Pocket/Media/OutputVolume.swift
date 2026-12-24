@@ -15,8 +15,8 @@ final class OutputVolume {
 
     @ObservationIgnored private var device = AudioObjectID(kAudioObjectUnknown)
     @ObservationIgnored private var listeners: [Listener] = []
-    /// What to go back to when unmuting from zero.
-    @ObservationIgnored private var lastAudibleLevel = 0.25
+    /// What to go back to when unmuting from zero, for each output. Shared, as each opening of the notch makes a new OutputVolume.
+    private static var lastAudibleLevels: [AudioObjectID: Double] = [:]
 
     // MARK: Listening
 
@@ -68,9 +68,9 @@ final class OutputVolume {
         guard let level else { return }
         if isSilent {
             if isMuted { setMuted(false) }
-            if level == 0 { setLevel(lastAudibleLevel) }
+            if level == 0 { setLevel(Self.lastAudibleLevels[device] ?? 0.25) }
         } else {
-            lastAudibleLevel = level
+            Self.lastAudibleLevels[device] = level
             // Some outputs have no mute switch. Zero volume does the same job.
             if AudioProperty.mute.isSettable(on: device) { setMuted(true) } else { setLevel(0) }
         }

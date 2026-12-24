@@ -17,6 +17,8 @@ final class NotchModel {
     private var pointerIsInside = false
     /// True while the notch is open because an agent asked, not because of the pointer.
     private var openedByAlert = false
+    /// True when an agent asked while you were typing. It is shown once you are done.
+    private var missedAlert = false
     private var waitingIDs: Set<AgentSession.ID> = []
     /// True while an alert must stay on screen until it is dealt with, whatever the pointer does.
     private var isPinned: Bool { openedByAlert && services.settings.keepAlertsOpen && !waitingIDs.isEmpty }
@@ -37,8 +39,11 @@ final class NotchModel {
     var sessions: [AgentSession] { services.settings.showAgents ? services.agents.sessions : [] }
 
     var openedSession: AgentSession? { sessions.first { $0.id == openedSessionID } }
-    /// The most urgent agent that is stuck without you.
-    var sessionToAttend: AgentSession? { sessions.first { [.needsApproval, .failed].contains($0.state) } }
+    /// The most urgent agent that is stuck without you. While you look at one agent, only that one counts,
+    /// so that a button for another doesn't sit above it.
+    var sessionToAttend: AgentSession? {
+        (openedSession.map { [$0] } ?? sessions).first { [.needsApproval, .failed].contains($0.state) }
+    }
 
     var collapsed: CollapsedContent {
         CollapsedContent(hasMusic: track != nil, session: sessions.first { $0.state.showsWhenCollapsed })
@@ -85,7 +90,19 @@ final class NotchModel {
 
     /// Clicking a text box in the notch takes the keyboard, and clicking anywhere else gives it back.
     func keyboardChanged(isHere: Bool) {
+        // Sending an answer gives the keyboard back before the new list of sessions gets here. Look now,
+        // or the notch could close with another question still waiting.
+        if !isHere, hasKeyboard, services.settings.openForAlerts { checkForAlerts(in: sessions) }
         hasKeyboard = isHere
+        if !isHere, missedAlert {
+            missedAlert = false
+            if services.settings.openForAlerts, !waitingIDs.isEmpty {
+                // From here on it counts as opened by the alert, so it moves on to the question and closes by itself.
+                openedByAlert = true
+                showAlert()
+                return checkForAlerts(in: sessions)
+            }
+        }
         if isHere {
             if !isPinned { openedByAlert = false }
         } else if !pointerIsInside, !isPinned {
@@ -117,27 +134,47 @@ final class NotchModel {
     func checkForAlerts(in sessions: [AgentSession]) {
         let nowWaiting = Set(sessions.filter { $0.state == .needsApproval }.map(\.id))
         let hasNewAlert = !nowWaiting.subtracting(waitingIDs).isEmpty
+        // The question on screen was just answered, so another one that waits can be next.
+        let wasAnswered = openedSessionID.map { waitingIDs.contains($0) && !nowWaiting.contains($0) } ?? false
         waitingIDs = nowWaiting
         if hasNewAlert, services.settings.soundForAlerts { playPing() }
 
         // Don't pull the page away while you are typing on it.
-        if hasNewAlert, services.settings.openForAlerts, !hasKeyboard {
-            pickedTab = .agents
-            if !isOpen || services.settings.keepAlertsOpen { openedByAlert = true }
-            open()
-            if openedByAlert { closeIfIgnored() }
+        if hasNewAlert, services.settings.openForAlerts {
+            if hasKeyboard { missedAlert = true } else { showAlert() }
         }
-        if openedByAlert, !nowWaiting.isEmpty {
+        // A new question also takes over from another agent's page, where nothing would show it.
+        let takesOver = hasNewAlert && isOpen && services.settings.openForAlerts && openedSessionID != nil
+        if openedByAlert || takesOver || wasAnswered, !nowWaiting.isEmpty {
             // Don't pull the page away while you are typing on it.
-            guard !hasKeyboard else { return }
+            guard !hasKeyboard else {
+                if wasAnswered { missedAlert = true }
+                return
+            }
             // Go straight to the question, then on to the next once that is answered.
             if openedSessionID.map(nowWaiting.contains) != true {
                 openedSessionID = sessions.first { nowWaiting.contains($0.id) }?.id
+                // Each question gets the full time, not what the last one left over.
+                if openedByAlert { closeIfIgnored() }
             }
         } else if nowWaiting.isEmpty, openedByAlert {
             // While you are still using the notch, moving away closes it instead.
             if pointerIsInside || hasKeyboard { openedByAlert = false } else { close() }
         }
+    }
+
+    private func showAlert() {
+        pickedTab = .agents
+        if !isOpen || !pointerIsInside || services.settings.keepAlertsOpen { openedByAlert = true }
+        // The pointer may have just left, which would close the notch before the question is seen.
+        if !pointerIsInside { pendingHover?.cancel() }
+        open()
+        if openedByAlert { closeIfIgnored() }
+    }
+
+    /// Also applies the choice to an alert that is already open.
+    func keepAlertsOpenChanged() {
+        if openedByAlert { closeIfIgnored() }
     }
 
     /// Starts over if the last ping is still playing, since a sound can't overlap itself.

@@ -10,6 +10,9 @@
       "Base",
     ],
   },
+  "packages": [
+    { "kind": "remote", "repository": "https://github.com/sparkle-project/Sparkle", "version": { "version": "2.11.1" } },
+  ],
   "files": [
     { "kind": "folder", "path": "Pocket", "target-membership": [ "Pocket" ] },
     {
@@ -34,19 +37,22 @@
           "kind": "script",
           "name": "Copy now-playing adapter and licences",
           "shell": "/bin/sh",
-          "script": "ditto \"$SRCROOT/Vendor/mediaremote-adapter\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/mediaremote-adapter\"\ncp \"$SRCROOT/Vendor/isle-LICENSE.txt\" \"$SRCROOT/Vendor/lobe-icons-LICENSE.txt\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/\"\n",
+          "script": "ditto \"$SRCROOT/Vendor/mediaremote-adapter\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/mediaremote-adapter\"\ncp \"$SRCROOT/Vendor/isle-LICENSE.txt\" \"$SRCROOT/Vendor/lobe-icons-LICENSE.txt\" \"$SRCROOT/Vendor/Sparkle-LICENSE.txt\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/\"\n",
         },
+      ],
+      "package-product-members": [
+        { "package": "Sparkle", "product-name": "Sparkle", "build-phase": { "build-phase": "frameworks" } },
       ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "3",
+        "CURRENT_PROJECT_VERSION": "4",
         "ENABLE_APP_SANDBOX": "NO",
         "ENABLE_PREVIEWS": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "Pocket-Info.plist",
         "LD_RUNPATH_SEARCH_PATHS": "@executable_path/../Frameworks",
-        "MARKETING_VERSION": "0.1.2",
+        "MARKETING_VERSION": "0.2.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "dev.danielcheah.Pocket",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "REGISTER_APP_GROUPS": "YES",

@@ -1,7 +1,8 @@
 import Foundation
 
 extension OrderedJSON {
-    /// Fails if the data isn't strictly valid JSON.
+    /// Fails if the data isn't strictly valid JSON, or if an object has the same key twice:
+    /// it isn't clear which one counts, so a change could end up in the wrong one.
     init?(_ data: Data) {
         // Apple's reader does the strict checking, so the parser below can stay simple.
         guard (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)) != nil else { return nil }
@@ -35,11 +36,12 @@ private struct OrderedJSONParser {
 
     private mutating func parseObject() -> OrderedJSON? {
         var members: [OrderedJSON.Member] = []
+        var names: Set<String> = []
         position += 1
         if take("}") { return .object([]) }
         repeat {
             skipSpaces()
-            guard let key = parseString(), take(":"), let value = parseValue() else { return nil }
+            guard let key = parseString(), let name = OrderedJSON.raw(key).text, names.insert(name).inserted, take(":"), let value = parseValue() else { return nil }
             members.append(.init(rawKey: key, value: value))
         } while take(",")
         return take("}") ? .object(members) : nil

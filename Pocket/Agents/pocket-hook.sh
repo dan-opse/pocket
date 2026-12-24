@@ -186,10 +186,13 @@ has_some_left() {
     [ -f "$1" ]
 }
 
-# True while Pocket is open. It keeps its process id in this file.
+# True while a Pocket is open. Each keeps its process id in a file of its own.
 pocket_is_open() {
-    local pid
-    read -r pid < "$HOME/.pocket/answering" && [ "$pid" -gt 1 ] && kill -0 "$pid"
+    local pid marker
+    for marker in "$HOME/.pocket/answering"*; do
+        read -r pid < "$marker" && [ "$pid" -gt 1 ] && kill -0 "$pid" && return
+    done
+    return 1
 }
 
 # True when a person started this Claude in a terminal. Scripts that run Claude have no question on

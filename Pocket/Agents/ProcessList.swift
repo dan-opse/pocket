@@ -6,6 +6,8 @@ nonisolated enum ProcessList {
     struct Entry {
         var pid: pid_t
         var parent: pid_t
+        /// The terminal it runs in. Programs in the same one share this number.
+        var terminalDevice: dev_t
         var hasTerminal: Bool
         var startedAt: Date
         /// The program's short name. It changes when a shell hands its process over to another program.
@@ -19,6 +21,7 @@ nonisolated enum ProcessList {
             pid = info.kp_proc.p_pid
             parent = info.kp_eproc.e_ppid
             // macOS uses -1 for "no terminal".
+            terminalDevice = info.kp_eproc.e_tdev
             hasTerminal = info.kp_eproc.e_tdev != -1
             isStopped = info.kp_proc.p_stat == SSTOP
             isInFront = hasTerminal && info.kp_eproc.e_tpgid == info.kp_eproc.e_pgid

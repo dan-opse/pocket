@@ -3,7 +3,6 @@ import Foundation
 /// Loudness of the music in a few pitch bands, for the waveform.
 @Observable
 final class AudioLevels {
-    static let bandCount = SpectrumAnalyzer.bandCount
     /// One value from 0 to 1 per band. Empty when not listening.
     private(set) var levels: [Double] = []
     private(set) var errorMessage: String?

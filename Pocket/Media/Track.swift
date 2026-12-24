@@ -7,7 +7,6 @@ nonisolated struct Track: Equatable {
 
     var title: String
     var artist: String
-    var album: String
     var duration: TimeInterval
     var isPlaying: Bool
 
@@ -27,11 +26,6 @@ nonisolated struct Track: Equatable {
         let extra = isPlaying ? now.timeIntervalSince(measuredAt) * playbackRate : 0
         return min(max(elapsed + extra, 0), max(duration, 0))
     }
-
-    static let sample = Track(
-        title: "A Song With Quite a Long Title", artist: "Sample Artist", album: "Sample Album",
-        duration: 197, isPlaying: true, elapsed: 42, measuredAt: .now, appBundleID: "com.spotify.client"
-    )
 }
 
 /// What one message from the player changed.
@@ -105,7 +99,6 @@ actor NowPlayingDecoder {
         return Track(
             title: title,
             artist: state["artist"] as? String ?? "",
-            album: state["album"] as? String ?? "",
             duration: length < 7 * 24 * 3600 ? length : 0,
             isPlaying: state["playing"] as? Bool ?? false,
             elapsed: estimate?.elapsed ?? seconds("elapsedTimeMicros") ?? 0,

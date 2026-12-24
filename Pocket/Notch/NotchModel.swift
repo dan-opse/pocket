@@ -90,6 +90,9 @@ final class NotchModel {
 
     /// Clicking a text box in the notch takes the keyboard, and clicking anywhere else gives it back.
     func keyboardChanged(isHere: Bool) {
+        // Sending an answer gives the keyboard back before the new list of sessions gets here. Look now,
+        // or the notch could close with another question still waiting.
+        if !isHere, hasKeyboard, services.settings.openForAlerts { checkForAlerts(in: sessions) }
         hasKeyboard = isHere
         if !isHere, missedAlert {
             missedAlert = false

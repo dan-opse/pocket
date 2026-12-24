@@ -195,15 +195,15 @@ pocket_is_open() {
     return 1
 }
 
-# True when a person started this Claude in a terminal. Scripts that run Claude have no question on
-# screen, so waiting would only hold them up.
-has_person_at_terminal() {
+# True when a person is using this Claude, in a terminal or in an app's chat window. Scripts that run
+# Claude have no question on screen, so waiting would only hold them up.
+has_person_watching() {
     local session
     session=$(cat "$HOME/.claude/sessions/$(agent_pid).json")
-    [ "$(field entrypoint "$session")" = cli ]
+    case "$(field entrypoint "$session")" in cli | orca | claude-desktop | claude-vscode) ;; *) return 1 ;; esac
 }
 
-# Shows Claude's question in the notch and passes on your answer. Claude asks in the terminal at
+# Shows Claude's question in the notch and passes on your answer. Claude asks in its own window at
 # the same time, and whichever is answered first counts. Without an answer this prints nothing.
 ask_in_notch() {
     local agent
@@ -285,7 +285,7 @@ main() {
 
     if [ "$state" = remove ]; then
         rm -f "$folder_of_notes/$name.json"
-    elif [ "$kind:$event_name" = claude:PermissionRequest ] && pocket_is_open && has_person_at_terminal; then
+    elif [ "$kind:$event_name" = claude:PermissionRequest ] && pocket_is_open && has_person_watching; then
         ask_in_notch
     else
         save_note

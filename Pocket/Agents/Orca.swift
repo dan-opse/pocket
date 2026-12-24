@@ -135,17 +135,28 @@ nonisolated enum Orca {
 
 /// Finds the app an agent runs in, for agents outside Orca.
 nonisolated enum AppWindow {
-    /// Brings forward the terminal or editor that started this program. It can't pick the tab.
+    /// Brings forward the terminal, editor or chat app that started this program. It can't pick the tab.
     @concurrent static func showApp(owning pid: pid_t) async throws {
         var current = pid
         // The limit guards against a loop, since programs can come and go while we look.
         for _ in 0..<50 {
             if let app = NSRunningApplication(processIdentifier: current), app.activationPolicy == .regular,
                let url = app.bundleURL { return await bringForward(url) }
+            if let url = openApp(containing: current) { return await bringForward(url) }
             guard let parent = ProcessList.entry(for: current)?.parent, parent > 1 else { break }
             current = parent
         }
         throw AgentError.noTerminal
+    }
+
+    /// The open app that this program's file is inside of. Chat apps start agents through hidden helpers,
+    /// which may no longer have the app itself as a parent.
+    private static func openApp(containing pid: pid_t) -> URL? {
+        guard let path = ProcessList.path(of: pid), let end = path.range(of: ".app/") else { return nil }
+        let outermost = path[..<end.lowerBound] + ".app"
+        return NSWorkspace.shared.runningApplications.first {
+            $0.activationPolicy == .regular && $0.bundleURL?.path == String(outermost)
+        }?.bundleURL
     }
 
     /// Pocket is never the active app, and macOS only lets those switch apps by opening them.

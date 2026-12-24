@@ -64,6 +64,13 @@ nonisolated enum ProcessList {
         return (count, afterPath.split(separator: 0, omittingEmptySubsequences: false))
     }
 
+    /// Where a program's own file is.
+    static func path(of pid: pid_t) -> String? {
+        var buffer = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        return length > 0 ? String(decoding: buffer.prefix(Int(length)), as: UTF8.self) : nil
+    }
+
     /// The folder a program is working in.
     static func folder(of pid: pid_t) -> String? {
         var info = proc_vnodepathinfo()

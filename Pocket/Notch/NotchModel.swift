@@ -154,6 +154,8 @@ final class NotchModel {
             // Go straight to the question, then on to the next once that is answered.
             if openedSessionID.map(nowWaiting.contains) != true {
                 openedSessionID = sessions.first { nowWaiting.contains($0.id) }?.id
+                // Each question gets the full time, not what the last one left over.
+                if openedByAlert { closeIfIgnored() }
             }
         } else if nowWaiting.isEmpty, openedByAlert {
             // While you are still using the notch, moving away closes it instead.

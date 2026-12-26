@@ -10,9 +10,9 @@ nonisolated struct AgentProcess: Equatable, Sendable {
     /// The agent that started this one, going up as far as possible. Its own pid if none did.
     /// Gemini and Codex start copies of themselves, and one agent can call another.
     var topPid: pid_t
-    /// The Orca terminal it runs in, if it does.
-    var terminal: String? = nil
-    /// Whether it runs inside tmux or the like, so the Orca tab may be showing something else.
+    /// The tab it runs in, if Pocket can reach it.
+    var place: AgentPlace? = nil
+    /// Whether it runs inside tmux or the like, so the tab may be showing something else.
     var isNested = false
 
     /// What can't change while a program runs, kept so each one is only asked once.
@@ -20,7 +20,7 @@ nonisolated struct AgentProcess: Equatable, Sendable {
         var startedAt: Date
         var name: String
         var kind: AgentKind?
-        var terminal: String?
+        var place: AgentPlace?
         var isNested: Bool
     }
 
@@ -37,10 +37,10 @@ nonisolated struct AgentProcess: Equatable, Sendable {
                 // Nothing to read means it is just starting or ending, so ask again next time.
                 guard !arguments.isEmpty else { continue }
                 let kind = kind(ofArguments: arguments)
-                let terminal = kind == nil ? nil : Orca.terminal(of: process.pid)
+                let place = kind == nil ? nil : AgentPlace.find(for: process)
                 fact = Facts(
-                    startedAt: process.startedAt, name: process.name, kind: kind, terminal: terminal,
-                    isNested: terminal != nil && !Orca.ownsTerminal(of: process)
+                    startedAt: process.startedAt, name: process.name, kind: kind, place: place,
+                    isNested: place?.isDirect(for: process) == false
                 )
             }
             facts[process.pid] = fact
@@ -56,9 +56,9 @@ nonisolated struct AgentProcess: Equatable, Sendable {
                 folder: ProcessList.folder(of: process.pid),
                 startedAt: process.startedAt,
                 topPid: top,
-                // An agent started by a different one only inherited that one's terminal id. A program
+                // An agent started by a different one only shares that one's tab. A program
                 // starting a copy of itself, as Codex and Gemini do, is still the one in the tab.
-                terminal: top == process.pid || kinds[top] == kind ? facts[process.pid]?.terminal : nil,
+                place: top == process.pid || kinds[top] == kind ? facts[process.pid]?.place : nil,
                 isNested: facts[process.pid]?.isNested ?? false
             )
         }

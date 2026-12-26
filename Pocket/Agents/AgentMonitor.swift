@@ -148,33 +148,31 @@ final class AgentMonitor {
 
     /// Brings the agent's own window to the front.
     func show(_ session: AgentSession) async throws {
-        if let terminal = session.terminal {
-            try await Orca.show(terminal)
-        } else {
-            try await AppWindow.showApp(owning: session.pid)
-        }
+        if let place = session.place { return try await place.show() }
+        let file = session.kind == .claude ? ClaudeSessionFile.read(pid: session.pid) : nil
+        // The Claude extension for VS Code and its relatives starts in the folder that window has open.
+        try await AppWindow.showApp(owning: session.pid, editorFolder: file?.entrypoint == "claude-vscode" ? file?.cwd : nil)
     }
 
     /// Types a message to an agent that is resting. If a question were on its screen,
     /// pressing Return would answer that question instead, so this checks again right before.
     func send(_ message: String, to session: AgentSession) async throws {
-        guard let terminal = session.terminal else { throw AgentError.noTerminal }
+        guard let place = session.place else { throw AgentError.noTerminal }
         // Checked first, as looking at the prompt may type a space, and again after, as it takes a moment.
-        try requireResting(session, in: terminal)
-        try await Orca.requireAgent(in: terminal)
-        try await Orca.requireEmptyPrompt(terminal, mayShowSuggestion: session.kind == .claude)
-        try requireResting(session, in: terminal)
-        try await Orca.type(message, into: terminal)
+        try requireResting(session, in: place)
+        try await place.requireReady(for: session.kind)
+        try requireResting(session, in: place)
+        try await place.type(message)
     }
 
     /// The session given may be out of date by now, so this looks up its latest state.
-    private func requireResting(_ session: AgentSession, in terminal: String) throws {
+    private func requireResting(_ session: AgentSession, in place: AgentPlace) throws {
         guard let latest = found.first(where: { $0.id == session.id }), latest.pid == session.pid,
-              latest.terminal == terminal
+              latest.place == place
         else { throw SendError.gone }
         try Self.requireInFront(latest)
         // Two agents in front of the same tab can't be, so one has a copied terminal id. It isn't clear which.
-        let others = found.filter { $0.terminal == terminal && $0.pid != latest.pid }
+        let others = found.filter { $0.place == place && $0.pid != latest.pid }
         guard !others.contains(where: { (try? Self.requireInFront($0)) != nil }) else { throw SendError.notInFront }
         guard Self.isResting(latest), latest.state != .needsApproval else {
             throw AgentError.busy
@@ -185,7 +183,7 @@ final class AgentMonitor {
     static func requireInFront(_ session: AgentSession) throws {
         guard let now = ProcessList.entry(for: session.pid), now.startedAt == session.startedAt else { throw SendError.gone }
         guard !now.isStopped, now.isInFront else { throw SendError.notInFront }
-        guard Orca.ownsTerminal(of: now) else { throw SendError.nested }
+        guard session.place?.isDirect(for: now) == true else { throw SendError.nested }
     }
 
     private static func isResting(_ session: AgentSession) -> Bool {
@@ -208,7 +206,7 @@ final class AgentMonitor {
         let sessions = SessionMerger.merge(notes: notes, processes: processes, now: .now).map { session in
             var session = session
             // A background service has no terminal of its own, whatever its environment says.
-            session.terminal = byPid[session.pid]?.terminal
+            session.place = byPid[session.pid]?.place
             session.isNested = byPid[session.pid]?.isNested ?? false
             session.startedAt = byPid[session.pid]?.startedAt
             if session.kind == .claude { session.title = ClaudeSessionFile.read(pid: session.pid)?.name }
@@ -221,7 +219,7 @@ final class AgentMonitor {
     /// Asking Orca costs far more than a look, so it happens only for a new tab,
     /// or now and then while the names are on screen.
     private func refreshTabNames(ifOlderThan age: TimeInterval) {
-        let terminals = Set(found.compactMap(\.terminal))
+        let terminals = Set(found.compactMap(\.place?.orcaTerminal))
         let hasNew = !terminals.isSubset(of: namedTerminals)
         guard !terminals.isEmpty, namesTask == nil, hasNew || isShown,
               -namesAskedAt.timeIntervalSinceNow > (hasNew ? 10 : age) else { return }
@@ -259,7 +257,7 @@ final class AgentMonitor {
     private func publish() {
         let visible = found.filter { dismissed[$0.id] != Dismissal($0) }.map { session in
             var session = session
-            session.title = session.terminal.flatMap { tabNames[$0] } ?? session.title
+            session.title = session.place?.orcaTerminal.flatMap { tabNames[$0] } ?? session.title
             if let request = session.request, answered.contains(request.id) {
                 session.request = nil
                 session.state = .working

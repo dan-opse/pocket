@@ -7,6 +7,10 @@ nonisolated struct ClaudeSessionFile: Decodable {
     var sessionId: String?
     /// "idle", "busy", or "waiting" when a question is on screen.
     var status: String?
+    /// What started it, such as "cli", "orca" or "claude-vscode".
+    var entrypoint: String?
+    /// The folder it was started in.
+    var cwd: String?
 
     static func read(pid: pid_t) -> ClaudeSessionFile? {
         let file = URL.homeDirectory.appending(path: ".claude/sessions/\(pid).json")

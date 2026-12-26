@@ -2,23 +2,23 @@
 
 Pocket is a small macOS app that turns the notch at the top of a MacBook screen into a live panel, a bit like the Dynamic Island on iPhone. It shows what is playing and what your AI coding agents are doing.
 
-![Pocket in action: music controls, a list of coding agents, and answering Claude from the notch](assets/pocket-demo.gif)
+![Pocket in action: the Liquid Glass notch with music controls, a list of coding agents, and messaging and answering Claude](assets/pocket-demo.gif)
 
 It is a personal project, built to be used every day and to learn Swift and SwiftUI from.
 
 ## Features
 
-- **Notch panel.** Sits around the camera notch and opens when you need it.
+- **Notch panel.** Sits around the camera notch and opens when you need it. It is black while closed and Liquid Glass while open. Glass is the only theme for now. If you turn on Reduce Transparency or Increase Contrast in macOS, it stays black.
 - **Now playing.** Cover art, title and artist, with play, pause, skip, seek, shuffle and repeat.
 - **Volume.** A slider in the Music tab sets the Mac's output volume.
 - **Waveform.** Bars that move with the music. The live version that follows the real audio is optional and off by default.
 - **Agent status.** Shows whether your AI coding tools are working, finished or waiting for you. It knows about Claude, Codex, Gemini, Grok, Cursor and OpenCode. How much it can show depends on what each tool allows. Cursor cannot report that it needs approval, and Codex and Gemini cannot report failures.
-- **Answer from the notch.** Click an agent to see what it is working on. With Claude's hook installed, and Pocket open with Agents switched on when Claude asks, you can allow or deny a request, answer a question or type your own. This works for Claude in a terminal, in Orca's chat, in the Claude desktop app and in the VS Code extension. The last two have not been tried with a real question yet. Agents running in Orca show their tab names, and you can message them once they are done.
-- **Go to agent.** Jumps to the agent's Orca tab, or to its app for agents running elsewhere.
+- **Answer from the notch.** Click an agent to see what it is working on. With Claude's hook installed, and Pocket open with Agents switched on when Claude asks, you can allow or deny a request, answer a question or type your own. This works for Claude in a terminal, in Orca's chat, in the Claude desktop app and in the VS Code extension. The last two have not been tried with a real question yet. You can also message agents in Orca, and Claude in Apple's Terminal, once they are done. In Terminal, Pocket won't send if there is any text in Claude's prompt, including Claude's own suggestions, because it can't tell them from something you typed. Agents in Orca show their tab names.
+- **Go to agent.** Jumps to the agent's tab in Orca or Apple's Terminal. For the Claude extension in VS Code or Cursor, it shows the window with that project. For anything else, it opens the app. macOS asks once if Pocket may control Terminal.
 - **Updates.** Check for a new version in Settings. Pocket downloads it, replaces itself and reopens.
 - **Settings.** Choose what appears and on which display, pick a theme for the notch, open the notch or play a sound for alerts, and launch at login.
 
-**Planned:** a file converter (drop a file on the notch and pick an output type). It is not built yet.
+**Planned:** going to the exact tab in more terminals, such as Warp, iTerm and Ghostty, and a file converter (drop a file on the notch and pick an output type). None of this is built yet.
 
 ## Download
 
@@ -53,6 +53,7 @@ Pocket has no Dock icon. Look for the tray icon in the menu bar to open Settings
 ## Permissions and what Pocket changes
 
 - **Audio recording.** macOS asks for this the first time the live waveform is on and music is playing. Pocket uses the sound of your music player to move the bars. Nothing is recorded or saved.
+- **Controlling Terminal.** macOS asks for this the first time you go to an agent in Apple's Terminal or send it a message. Pocket uses it to show the right tab, check that Claude's prompt is empty and type your message. It reads the tab's text only when you send.
 - **Agent hooks.** Pocket only changes another tool's settings when you press Install or Remove for that tool.
   - After an update, Pocket replaces its own script and OpenCode plugin with the new version, if you installed them and have not edited them.
   - Install adds several hooks, one for each event Pocket follows, and puts a small script in `~/.pocket/bin`. Grok and OpenCode get a file of Pocket's own.
@@ -110,6 +111,7 @@ flowchart LR
 - **Now playing.** Recent versions of macOS do not let ordinary apps read the current song. Pocket starts the system's own `/usr/bin/perl`, which loads mediaremote-adapter and sends the song details back.
 - **Waveform.** `AudioLevels` measures how loud the player is in a few pitch bands.
 - **Agents.** A hook is a small command a coding tool runs when something happens. Pocket's hook notes what the agent is doing, and `AgentMonitor` reads it. A tool without a hook can only show as open or closed.
+- **Reaching an agent.** `AgentPlace` works out which tab an agent is in, then Orca's command line tool or Terminal's own scripting shows the tab or types into it.
 - **Wiring.** `Services` creates these parts once and shares them with every view.
 
 ## Folder map

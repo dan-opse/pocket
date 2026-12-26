@@ -4,6 +4,8 @@
 <dict>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Pocket shows the Terminal tab an agent is in, and types your replies there.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Pocket listens to your music player so the waveform can move with the music. Nothing is recorded or saved.</string>
 	<key>SUFeedURL</key>

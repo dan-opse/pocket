@@ -15,15 +15,7 @@ nonisolated enum Orca {
     /// Whether the terminal this program runs in is the Orca tab itself. Inside tmux or screen a program
     /// has a terminal of its own, and keeps running there while the tab shows something else.
     static func ownsTerminal(of process: ProcessList.Entry) -> Bool {
-        var current = process
-        // The limit guards against a loop, since programs can come and go while we look.
-        for _ in 0..<50 {
-            guard let parent = ProcessList.entry(for: current.parent) else { return false }
-            // The first one outside the terminal is the program that opened it.
-            if parent.terminalDevice != process.terminalDevice { return parent.name.lowercased().hasPrefix("orca") }
-            current = parent
-        }
-        return false
+        ProcessList.terminalOwner(of: process)?.name.lowercased().hasPrefix("orca") == true
     }
 
     /// Every tab's name, by terminal id.
@@ -115,71 +107,6 @@ nonisolated enum Orca {
     private static func run(_ arguments: [String]) -> Data? {
         let places = ["/Applications/Orca.app/Contents/Resources/bin/orca", "/usr/local/bin/orca"]
         guard let tool = places.first(where: FileManager.default.isExecutableFile) else { return nil }
-        let process = Process()
-        let output = Pipe()
-        process.executableURL = URL(filePath: tool)
-        process.arguments = arguments
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return nil }
-        // Don't wait forever if Orca is stuck.
-        let timeout = DispatchWorkItem { process.terminate() }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 8, execute: timeout)
-        let data = try? output.fileHandleForReading.readToEnd()
-        process.waitUntilExit()
-        timeout.cancel()
-        return process.terminationStatus == 0 ? data ?? Data() : nil
-    }
-}
-
-/// Finds the app an agent runs in, for agents outside Orca.
-nonisolated enum AppWindow {
-    /// Brings forward the terminal, editor or chat app that started this program. It can't pick the tab.
-    @concurrent static func showApp(owning pid: pid_t) async throws {
-        var current = pid
-        // The limit guards against a loop, since programs can come and go while we look.
-        for _ in 0..<50 {
-            if let app = NSRunningApplication(processIdentifier: current), app.activationPolicy == .regular,
-               let url = app.bundleURL { return await bringForward(url) }
-            if let url = openApp(containing: current) { return await bringForward(url) }
-            guard let parent = ProcessList.entry(for: current)?.parent, parent > 1 else { break }
-            current = parent
-        }
-        throw AgentError.noTerminal
-    }
-
-    /// The open app that this program's file is inside of. Chat apps start agents through hidden helpers,
-    /// which may no longer have the app itself as a parent.
-    private static func openApp(containing pid: pid_t) -> URL? {
-        guard let path = ProcessList.path(of: pid), let end = path.range(of: ".app/") else { return nil }
-        let outermost = path[..<end.lowerBound] + ".app"
-        return NSWorkspace.shared.runningApplications.first {
-            $0.activationPolicy == .regular && $0.bundleURL?.path == String(outermost)
-        }?.bundleURL
-    }
-
-    /// Pocket is never the active app, and macOS only lets those switch apps by opening them.
-    static func bringForward(_ app: URL) async {
-        let options = NSWorkspace.OpenConfiguration()
-        options.activates = true
-        _ = try? await NSWorkspace.shared.openApplication(at: app, configuration: options)
-    }
-}
-
-/// Why a message wasn't typed.
-nonisolated enum SendError: LocalizedError {
-    case gone
-    case notInFront
-    case nested
-    case draft
-
-    var errorDescription: String? {
-        switch self {
-        case .gone: "This agent has closed, so nothing was sent."
-        case .notInFront: "This agent is paused or something else is using its terminal, so nothing was sent."
-        case .nested: "This agent runs inside tmux or a similar tool, so Pocket can't be sure a message would reach it. Nothing was sent."
-        case .draft: "There is unsent text in this agent's prompt. Send or clear it there first."
-        }
+        return CommandLineTool.run(tool, arguments, timeout: 8)
     }
 }

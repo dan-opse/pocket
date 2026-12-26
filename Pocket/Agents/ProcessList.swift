@@ -17,6 +17,13 @@ nonisolated enum ProcessList {
         /// Whether what is typed in its terminal goes to it, and not to the shell or another program.
         var isInFront: Bool
 
+        /// Its terminal as a file, such as /dev/ttys004.
+        var terminalPath: String? {
+            var name = [CChar](repeating: 0, count: 128)
+            guard hasTerminal, devname_r(terminalDevice, S_IFCHR, &name, Int32(name.count)) != nil else { return nil }
+            return "/dev/" + String(decoding: name.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
+        }
+
         init(_ info: kinfo_proc) {
             pid = info.kp_proc.p_pid
             parent = info.kp_eproc.e_ppid
@@ -37,6 +44,20 @@ nonisolated enum ProcessList {
     /// Nil if the program has quit.
     static func entry(for pid: pid_t) -> Entry? {
         entries([CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]).first
+    }
+
+    /// The program that opened the terminal this one runs in, such as a terminal app or tmux.
+    static func terminalOwner(of process: Entry) -> Entry? {
+        guard process.hasTerminal else { return nil }
+        var current = process
+        // The limit guards against a loop, since programs can come and go while we look.
+        for _ in 0..<50 {
+            guard let parent = entry(for: current.parent) else { return nil }
+            // The first one outside the terminal is the program that opened it.
+            if parent.terminalDevice != process.terminalDevice { return parent }
+            current = parent
+        }
+        return nil
     }
 
     /// The command that started a program, split into words.

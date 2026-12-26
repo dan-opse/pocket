@@ -170,6 +170,8 @@ nonisolated enum AgentError: LocalizedError {
     case busy
     case noTerminal
     case orcaRefused
+    case terminalRefused
+    case terminalDenied
 
     var errorDescription: String? {
         switch self {
@@ -177,6 +179,8 @@ nonisolated enum AgentError: LocalizedError {
         case .busy: "This agent is busy. Try again when it has finished."
         case .noTerminal: "Pocket couldn't find this agent's window."
         case .orcaRefused: "Orca didn't accept that. Try it in the terminal."
+        case .terminalRefused: "Terminal didn't accept that. Try it there."
+        case .terminalDenied: "Pocket isn't allowed to control Terminal. Allow it in System Settings, Privacy & Security, Automation."
         }
     }
 }

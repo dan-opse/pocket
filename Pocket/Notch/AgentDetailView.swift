@@ -296,10 +296,12 @@ private struct ChatView: View {
     }
 
     @ViewBuilder private var footer: some View {
-        if session.terminal == nil {
-            note("Replying from here works for agents running in Orca.")
+        if session.place == nil {
+            note("Replying from here works for agents in Orca and Terminal.")
         } else if session.isNested {
             note("Replying doesn't work for agents inside tmux or similar tools.")
+        } else if let obstacle = session.place?.obstacle(for: session.kind) {
+            note(obstacle)
         } else if session.state == .working {
             note(session.detail.map { "Working, using \($0). You can reply when it finishes." } ?? "Working. You can reply when it finishes.")
         } else if !session.canTakeMessages {

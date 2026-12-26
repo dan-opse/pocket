@@ -66,8 +66,8 @@ nonisolated struct AgentSession: Identifiable, Equatable {
     var startedAt: Date?
     /// Its tab's name in Orca, or the name Claude gave the chat.
     var title: String?
-    /// The Orca terminal it runs in, if it does.
-    var terminal: String?
+    /// The tab it runs in, if Pocket can reach it.
+    var place: AgentPlace?
     /// Whether it runs inside tmux or the like, where a message might not reach it.
     var isNested = false
     /// What it is asking, when Pocket can pass on the answer.
